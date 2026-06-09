@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GoNext On — Wireframes</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#ECEEF2;min-height:100vh;padding:24px}
+.root{max-width:1200px;margin:0 auto}
+.title-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.title-bar h1{font-size:18px;font-weight:600;color:#1A1A2E}
+.title-bar p{font-size:13px;color:#888;margin-top:2px}
+.screen-nav{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.snav-btn{padding:7px 14px;border-radius:8px;border:1px solid #D5D5E0;background:#fff;font-size:13px;cursor:pointer;color:#555;font-weight:500;transition:all .15s;display:flex;align-items:center;gap:6px}
+.snav-btn:hover{border-color:#7F77DD;color:#534AB7}
+.snav-btn.active{background:#2C2B7A;color:#fff;border-color:#2C2B7A}
+.snav-btn .num{font-size:11px;background:rgba(255,255,255,.2);padding:1px 6px;border-radius:10px;font-weight:600}
+.snav-btn:not(.active) .num{background:#EEEDFE;color:#534AB7}
+.browser{background:#fff;border-radius:12px;border:1px solid #D5D5E0;overflow:hidden}
+.browser-bar{background:#F5F5F7;border-bottom:1px solid #E0E0E8;padding:10px 14px;display:flex;align-items:center;gap:10px}
+.dots{display:flex;gap:5px}
+.dot{width:11px;height:11px;border-radius:50%}
+.url-bar{flex:1;background:#fff;border:1px solid #D5D5E0;border-radius:6px;padding:4px 12px;font-size:12px;color:#666}
+.app{display:flex;height:720px}
+.screen{display:none;width:100%;height:100%}
+.screen.active{display:flex;width:100%}
+/* SIDEBAR */
+.rail{width:44px;background:#1A1A2E;display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:2px;flex-shrink:0}
+.rail-logo{width:28px;height:28px;background:#fff;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#1A1A2E;margin-bottom:8px}
+.rail-icon{width:34px;height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;color:#9999AA;transition:all .15s}
+.rail-icon:hover,.rail-icon.active{background:#2C2B7A;color:#fff}
+.rail-sep{width:20px;height:1px;background:#2D2D40;margin:4px 0}
+.submenu{width:168px;background:#F8F8FD;border-right:1px solid #E5E5EE;display:flex;flex-direction:column;padding:12px 0;flex-shrink:0}
+.sm-logo{font-size:13px;font-weight:700;color:#2C2B7A;padding:0 14px 14px;border-bottom:1px solid #E5E5EE;margin-bottom:8px}
+.sm-section{font-size:10px;font-weight:700;color:#AAAACC;letter-spacing:.06em;padding:8px 14px 4px;text-transform:uppercase}
+.sm-item{display:flex;align-items:center;gap:7px;padding:6px 14px;font-size:12px;color:#555;cursor:pointer;transition:background .1s}
+.sm-item:hover{background:#EEEDFE;color:#2C2B7A}
+.sm-item.active{background:#EEEDFE;color:#2C2B7A;font-weight:600}
+/* MAIN AREA */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{height:46px;border-bottom:1px solid #EEEEEE;display:flex;align-items:center;padding:0 20px;gap:12px;background:#fff;flex-shrink:0}
+.topbar-title{font-size:14px;font-weight:600;color:#1A1A1A}
+.topbar-bread{font-size:12px;color:#AAAAAA;display:flex;align-items:center;gap:4px}
+.topbar-actions{margin-left:auto;display:flex;gap:6px}
+.btn-p{padding:5px 14px;background:#2C2B7A;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer}
+.btn-s{padding:5px 12px;background:#fff;color:#333;border:1px solid #D5D5E0;border-radius:6px;font-size:12px;cursor:pointer}
+.btn-g{padding:5px 12px;background:#F0EFF7;color:#534AB7;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer}
+.content{flex:1;overflow-y:auto;background:#F4F5F9;padding:16px}
+/* CARDS & COMPONENTS */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.stat-card{background:#fff;border:1px solid #E8E8F0;border-radius:8px;padding:14px}
+.stat-val{font-size:26px;font-weight:700;color:#2C2B7A}
+.stat-lbl{font-size:11px;color:#888;margin-top:2px}
+.alert{background:#FEF3E2;border:1px solid #F0C060;border-radius:6px;padding:9px 14px;font-size:12px;color:#854F0B;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.card{background:#fff;border:1px solid #E8E8F0;border-radius:8px;margin-bottom:12px}
+.card-header{padding:12px 16px;border-bottom:1px solid #F0F0F0;display:flex;align-items:center;justify-content:space-between}
+.card-title{font-size:13px;font-weight:600;color:#1A1A1A}
+.card-body{padding:0}
+.tbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.tbl th{padding:8px 12px;text-align:left;font-size:10px;font-weight:700;color:#888;background:#F8F8FC;border-bottom:1px solid #EEEEEE}
+.tbl td{padding:9px 12px;border-bottom:1px solid #F5F5F8;color:#333}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover td{background:#FAFAFA}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600}
+.badge.green{background:#EAF3DE;color:#3B6D11}
+.badge.purple{background:#EEEDFE;color:#534AB7}
+.badge.amber{background:#FAEEDA;color:#854F0B}
+.badge.gray{background:#F1EFE8;color:#5F5E5A}
+.badge.blue{background:#E6F1FB;color:#185FA5}
+/* ACTIVITY */
+.act-item{display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid #F5F5F8}
+.act-dot{width:7px;height:7px;border-radius:50%;background:#2C2B7A;flex-shrink:0}
+.act-text{flex:1}
+.act-name{font-size:12px;font-weight:600;color:#1A1A1A}
+.act-desc{font-size:11px;color:#888}
+.act-time{font-size:11px;color:#AAAAAA}
+/* TABS */
+.tab-bar{display:flex;border-bottom:1px solid #E8E8F0;background:#fff;padding:0 16px}
+.tab{padding:10px 14px;font-size:12px;color:#888;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.active{color:#2C2B7A;border-bottom-color:#2C2B7A;font-weight:600}
+/* EDITOR LAYOUT */
+.editor-layout{display:flex;flex:1;overflow:hidden}
+.editor-tree{width:180px;background:#fff;border-right:1px solid #EEEEEE;padding:12px;overflow-y:auto;flex-shrink:0}
+.editor-main{flex:1;overflow-y:auto;padding:16px;background:#F4F5F9}
+.editor-drawer{width:320px;background:#fff;border-left:1px solid #E0E0E8;display:flex;flex-direction:column;flex-shrink:0}
+.tree-label{font-size:10px;font-weight:700;color:#AAAAAA;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between}
+.tree-item{display:flex;align-items:center;gap:5px;padding:5px 6px;border-radius:5px;font-size:12px;color:#555;cursor:pointer}
+.tree-item:hover,.tree-item.active{background:#EEEDFE;color:#2C2B7A;font-weight:600}
+.tree-sub{padding-left:12px}
+.tree-sub .tree-item{font-size:11px;color:#777}
+.add-link{font-size:11px;color:#AAAAAA;display:flex;align-items:center;gap:4px;padding:4px 6px;cursor:pointer;border-radius:4px}
+.add-link:hover{color:#534AB7}
+.tema-block{background:#fff;border:1px solid #E0E0E8;border-radius:8px;margin-bottom:10px;overflow:hidden}
+.tema-hdr{background:#F8F8FC;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer}
+.tema-name{font-size:13px;font-weight:600;color:#1A1A1A;display:flex;align-items:center;gap:7px}
+.tema-meta{font-size:11px;color:#888;display:flex;align-items:center;gap:8px}
+.peso-tag{background:#EEEDFE;color:#534AB7;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+.tema-body{padding:10px 14px}
+.sub-row{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:#F8F8FC;border:1px solid #EEEEEE;border-radius:6px;margin-bottom:6px}
+.sub-left{display:flex;align-items:center;gap:8px}
+.sub-name{font-size:12px;font-weight:500;color:#1A1A1A}
+.sub-meta{font-size:10px;color:#888}
+.sub-actions{display:flex;gap:5px;align-items:center}
+.q-chip{display:inline-flex;align-items:center;gap:3px;font-size:11px;padding:3px 8px;border-radius:4px;background:#fff;border:1px solid #D5D5E0;color:#555;cursor:pointer}
+.q-chip:hover{background:#EEEDFE;color:#534AB7;border-color:#AFA9EC}
+.add-sub{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#AAAAAA;border:1px dashed #D5D5E0;padding:4px 10px;border-radius:5px;cursor:pointer;margin-top:4px}
+.add-sub:hover{color:#534AB7;border-color:#AFA9EC;background:#EEEDFE}
+/* DRAWER */
+.drawer-hdr{padding:12px 14px;border-bottom:1px solid #EEEEEE;display:flex;align-items:center;justify-content:space-between}
+.drawer-title{font-size:13px;font-weight:600;color:#1A1A1A}
+.drawer-sub{font-size:11px;color:#888}
+.drawer-body{flex:1;overflow-y:auto;padding:14px}
+.drawer-foot{padding:10px 14px;border-top:1px solid #EEEEEE;display:flex;justify-content:flex-end;gap:7px}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:11px;font-weight:600;color:#555;margin-bottom:4px}
+.field input,.field textarea,.field select{width:100%;padding:7px 9px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px;background:#fff;color:#333;font-family:inherit;resize:none}
+.field textarea{height:52px}
+.acc-item{border:1px solid #E5E5EE;border-radius:6px;margin-bottom:5px;overflow:hidden}
+.acc-hdr{padding:8px 11px;display:flex;align-items:center;justify-content:space-between;background:#F8F8FC;cursor:pointer;font-size:12px;font-weight:600;color:#333}
+.acc-body{padding:10px 11px;display:none}
+.acc-body.open{display:block}
+.lvl-badge{font-size:10px;padding:2px 7px;border-radius:9px;font-weight:600;margin-right:6px}
+.l0{background:#F1EFE8;color:#444441}
+.l1{background:#E1F5EE;color:#0F6E56}
+.l2{background:#FAEEDA;color:#854F0B}
+.l3{background:#EEEDFE;color:#534AB7}
+/* PROJETO DETALHE */
+.proj-header{background:#fff;border-bottom:1px solid #EEEEEE;padding:16px 20px}
+.proj-meta{display:flex;gap:24px;margin-top:8px}
+.proj-meta-item{font-size:12px;color:#888}
+.proj-meta-item span{color:#1A1A1A;font-weight:500}
+/* RESULTADOS */
+.score-hero{background:#2C2B7A;border-radius:8px;padding:20px;margin-bottom:14px;display:flex;align-items:center;gap:24px}
+.score-big{font-size:48px;font-weight:700;color:#fff;line-height:1}
+.score-label{font-size:13px;color:#BEB9F8;margin-top:4px}
+.score-breakdown{flex:1}
+.score-row{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.score-name{font-size:12px;color:#BEB9F8;width:120px;flex-shrink:0}
+.score-bar-bg{flex:1;height:8px;background:rgba(255,255,255,.15);border-radius:4px}
+.score-bar{height:8px;border-radius:4px;background:#7F77DD}
+.score-num{font-size:12px;color:#fff;width:30px;text-align:right;flex-shrink:0}
+.insight-box{background:#fff;border:1px solid #E8E8F0;border-radius:8px;padding:14px;margin-bottom:10px}
+.insight-hdr{font-size:12px;font-weight:600;color:#1A1A1A;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.insight-item{font-size:11px;color:#555;padding:4px 0;border-bottom:1px solid #F5F5F8;display:flex;align-items:flex-start;gap:6px}
+.insight-item:last-child{border-bottom:none}
+.insight-dot{width:5px;height:5px;border-radius:50%;margin-top:5px;flex-shrink:0}
+/* ACOMPANHAMENTO */
+.prog-bar-bg{width:120px;height:7px;background:#EEEEEE;border-radius:4px;display:inline-block;vertical-align:middle}
+.prog-bar{height:7px;border-radius:4px;background:#2C2B7A}
+.respondente-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 16px}
+.resp-card{background:#F8F8FC;border:1px solid #E8E8F0;border-radius:6px;padding:10px}
+.resp-name{font-size:12px;font-weight:600;color:#1A1A1A}
+.resp-role{font-size:10px;color:#888;margin-top:1px}
+.resp-status{margin-top:6px}
+</style>
+</head>
+<body>
+<div class="root">
+  <div class="title-bar">
+    <div>
+      <h1>GoNext On — Wireframes de Média Fidelidade</h1>
+      <p>5 telas principais · Clique nas abas para navegar</p>
+    </div>
+  </div>
+
+  <div class="screen-nav" id="snav">
+    <button class="snav-btn active" data-s="s1"><span class="num">1</span> Dashboard</button>
+    <button class="snav-btn" data-s="s2"><span class="num">2</span> Editor de Indicador</button>
+    <button class="snav-btn" data-s="s3"><span class="num">3</span> Projeto / Detalhe</button>
+    <button class="snav-btn" data-s="s4"><span class="num">4</span> Análise / Resultados</button>
+    <button class="snav-btn" data-s="s5"><span class="num">5</span> Acompanhamento</button>
+  </div>
+
+  <div class="browser">
+    <div class="browser-bar">
+      <div class="dots">
+        <div class="dot" style="background:#FF5F57"></div>
+        <div class="dot" style="background:#FEBC2E"></div>
+        <div class="dot" style="background:#28C840"></div>
+      </div>
+      <div class="url-bar" id="url-bar">rede.gonext.com.br/dashboard</div>
+    </div>
+    <div class="app">
+
+      <!-- SCREEN 1: DASHBOARD -->
+      <div class="screen active" id="s1">
+        <div class="rail">
+          <div class="rail-logo">GN</div>
+          <div class="rail-icon active" title="Dashboard">⊟</div>
+          <div class="rail-icon" title="Projetos">◈</div>
+          <div class="rail-icon" title="Indicadores">⊞</div>
+          <div class="rail-icon" title="Análise">◐</div>
+          <div class="rail-icon" title="Comunicação">✉</div>
+          <div class="rail-sep"></div>
+          <div class="rail-icon" style="margin-top:auto" title="Config">⚙</div>
+        </div>
+        <div class="submenu">
+          <div class="sm-logo">GoNext On</div>
+          <div class="sm-section">Dashboard</div>
+          <div class="sm-item active">Visão Geral</div>
+          <div class="sm-section">Projetos</div>
+          <div class="sm-item">Todos os Projetos</div>
+          <div class="sm-item">Empresas</div>
+          <div class="sm-section">Indicadores</div>
+          <div class="sm-item">Modelos</div>
+          <div class="sm-item">Banco de Perguntas</div>
+          <div class="sm-item">Temas e Subtemas</div>
+        </div>
+        <div class="main">
+          <div class="topbar">
+            <div>
+              <div class="topbar-title">Dashboard</div>
+              <div class="topbar-bread">Visão Geral</div>
+            </div>
+            <div class="topbar-actions">
+              <button class="btn-s">+ Novo Indicador</button>
+              <button class="btn-p">+ Novo Projeto</button>
+            </div>
+          </div>
+          <div class="content">
+            <div class="alert">⚠ 2 diagnósticos com prazo próximo — <strong>Plantar Agro</strong> (1 dia) · <strong>Casa China</strong> (2 dias)</div>
+            <div class="stat-grid">
+              <div class="stat-card"><div class="stat-val">7</div><div class="stat-lbl">Projetos ativos</div></div>
+              <div class="stat-card"><div class="stat-val">23</div><div class="stat-lbl">Respostas pendentes</div></div>
+              <div class="stat-card"><div class="stat-val">12</div><div class="stat-lbl">Diagnósticos concluídos</div></div>
+              <div class="stat-card"><div class="stat-val">4</div><div class="stat-lbl">Consultores ativos</div></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Projetos em andamento</div>
+                <button class="btn-s" style="font-size:11px;padding:3px 10px">Ver todos</button>
+              </div>
+              <div class="card-body">
+                <table class="tbl">
+                  <colgroup><col style="width:180px"><col style="width:180px"><col style="width:100px"><col style="width:80px"><col style="width:110px"><col></colgroup>
+                  <thead><tr><th>Empresa</th><th>Indicador</th><th>Consultor</th><th>Prazo</th><th>Respostas</th><th>Status</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Plantar Agro</strong></td><td>Maturidade de Gov.</td><td>Júlia</td><td style="color:#A32D2D;font-weight:600">06/06</td><td><span style="font-weight:600">3</span>/5</td><td><span class="badge green">Em andamento</span></td></tr>
+                    <tr><td><strong>Casa China</strong></td><td>Maturidade de Gov.</td><td>Júlia</td><td style="color:#854F0B;font-weight:600">08/06</td><td><span style="font-weight:600">5</span>/5</td><td><span class="badge purple">Aguardando análise</span></td></tr>
+                    <tr><td><strong>Família Bezerra</strong></td><td>Prontidão Sucessor</td><td>Paulo</td><td>20/06</td><td><span style="font-weight:600">0</span>/4</td><td><span class="badge amber">Convites enviados</span></td></tr>
+                    <tr><td><strong>Grupo Tavares</strong></td><td>Maturidade de Gov.</td><td>Bruna</td><td>30/06</td><td><span style="font-weight:600">2</span>/6</td><td><span class="badge green">Em andamento</span></td></tr>
+                    <tr><td><strong>NH Agropecuária</strong></td><td>Maturidade de Gov.</td><td>Júlia</td><td>15/07</td><td><span style="font-weight:600">0</span>/8</td><td><span class="badge gray">Aguardando início</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title">Últimas atividades</div></div>
+              <div class="act-item"><div class="act-dot"></div><div class="act-text"><div class="act-name">Resposta recebida — Plantar Agro</div><div class="act-desc">Carlos Moreira completou o questionário (3/5)</div></div><div class="act-time">há 12 min</div></div>
+              <div class="act-item"><div class="act-dot" style="background:#0F6E56"></div><div class="act-text"><div class="act-name">Indicador publicado — Diagnóstico ESG</div><div class="act-desc">Criado por Júlia · 12 perguntas · 3 temas</div></div><div class="act-time">há 1h</div></div>
+              <div class="act-item"><div class="act-dot" style="background:#854F0B"></div><div class="act-text"><div class="act-name">Lembrete enviado — Família Bezerra</div><div class="act-desc">4 respondentes notificados via e-mail</div></div><div class="act-time">há 3h</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 2: EDITOR DE INDICADOR -->
+      <div class="screen" id="s2">
+        <div class="rail">
+          <div class="rail-logo">GN</div>
+          <div class="rail-icon" title="Dashboard">⊟</div>
+          <div class="rail-icon" title="Projetos">◈</div>
+          <div class="rail-icon active" title="Indicadores">⊞</div>
+          <div class="rail-icon" title="Análise">◐</div>
+          <div class="rail-icon" title="Comunicação">✉</div>
+          <div class="rail-sep"></div>
+          <div class="rail-icon" style="margin-top:auto" title="Config">⚙</div>
+        </div>
+        <div class="submenu">
+          <div class="sm-logo">GoNext On</div>
+          <div class="sm-section">Indicadores</div>
+          <div class="sm-item active">Modelos</div>
+          <div class="sm-item">Banco de Perguntas</div>
+          <div class="sm-item">Temas e Subtemas</div>
+        </div>
+        <div class="main">
+          <div class="topbar">
+            <div>
+              <div class="topbar-bread">Indicadores › Diagnóstico ESG</div>
+              <div class="topbar-title">Diagnóstico ESG — Família e Negócio</div>
+            </div>
+            <div class="topbar-actions">
+              <span class="badge gray" style="padding:4px 10px;font-size:11px">Rascunho</span>
+              <button class="btn-s">Pré-visualizar</button>
+              <button class="btn-p">Publicar indicador</button>
+            </div>
+          </div>
+          <div class="editor-layout">
+            <div class="editor-tree">
+              <div class="tree-label">Estrutura <span style="font-weight:400;color:#CCC">1p</span></div>
+              <div class="tree-item active">🏷 ESG</div>
+              <div class="tree-sub">
+                <div class="tree-item active" style="background:#EEEDFE;color:#2C2B7A;font-weight:600">↳ Social</div>
+                <div class="tree-item">↳ Ambiental</div>
+                <div class="tree-item">↳ Governança</div>
+              </div>
+              <div class="add-link" style="margin-top:8px">+ Novo tema</div>
+              <div style="border-top:1px solid #EEEEEE;margin-top:12px;padding-top:12px">
+                <div class="tree-label">Informações</div>
+                <div style="font-size:11px;color:#888;line-height:1.7;padding:0 4px">
+                  <div>Status: <span style="color:#854F0B;font-weight:600">Rascunho</span></div>
+                  <div>Temas: 1</div>
+                  <div>Perguntas: 1</div>
+                  <div style="margin-top:6px;font-size:10px;color:#BBBBBB">Editado agora</div>
+                </div>
+              </div>
+            </div>
+            <div class="editor-main">
+              <div class="tema-block">
+                <div class="tema-hdr">
+                  <div class="tema-name">
+                    <span style="color:#CCCCCC;font-size:13px">⠿</span>
+                    <span style="color:#534AB7;font-size:14px">🏷</span>
+                    ESG
+                  </div>
+                  <div class="tema-meta">
+                    <span class="peso-tag">Peso 3</span>
+                    <span>1 pergunta</span>
+                    <span style="font-size:16px;color:#CCC">⌄</span>
+                  </div>
+                </div>
+                <div class="tema-body">
+                  <div class="sub-row" style="border-color:#AFA9EC;background:#F0EFFE">
+                    <div class="sub-left">
+                      <span style="color:#CCC;font-size:12px">⠿</span>
+                      <div>
+                        <div class="sub-name">Social</div>
+                        <div class="sub-meta">Peso 2 · 1 pergunta</div>
+                      </div>
+                    </div>
+                    <div class="sub-actions">
+                      <span class="q-chip" style="background:#EEEDFE;color:#534AB7;border-color:#AFA9EC">+ Pergunta</span>
+                    </div>
+                  </div>
+                  <div class="sub-row">
+                    <div class="sub-left">
+                      <span style="color:#CCC;font-size:12px">⠿</span>
+                      <div>
+                        <div class="sub-name">Ambiental</div>
+                        <div class="sub-meta">Peso 2 · 0 perguntas</div>
+                      </div>
+                    </div>
+                    <div class="sub-actions">
+                      <span class="q-chip">+ Pergunta</span>
+                    </div>
+                  </div>
+                  <div class="sub-row">
+                    <div class="sub-left">
+                      <span style="color:#CCC;font-size:12px">⠿</span>
+                      <div>
+                        <div class="sub-name">Governança Corporativa</div>
+                        <div class="sub-meta">Peso 3 · 0 perguntas</div>
+                      </div>
+                    </div>
+                    <div class="sub-actions">
+                      <span class="q-chip">+ Pergunta</span>
+                    </div>
+                  </div>
+                  <div class="add-sub">+ Novo subtema</div>
+                </div>
+              </div>
+              <div style="border:1px dashed #D5D5E0;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:8px;font-size:12px;color:#AAAAAA;cursor:pointer;background:#FAFAFA">
+                + Adicionar tema
+              </div>
+            </div>
+            <div class="editor-drawer">
+              <div class="drawer-hdr">
+                <div>
+                  <div class="drawer-title">Nova pergunta</div>
+                  <div class="drawer-sub">ESG › Social</div>
+                </div>
+                <button class="btn-s" style="font-size:12px;padding:3px 8px">✕</button>
+              </div>
+              <div class="drawer-body">
+                <div class="field">
+                  <label>Texto da pergunta *</label>
+                  <textarea>A empresa possui políticas formais de impacto social para as comunidades onde opera?</textarea>
+                </div>
+                <div class="field">
+                  <label>Descrição / contexto <span style="font-weight:400;color:#AAA">(opcional)</span></label>
+                  <input type="text" placeholder="Detalhes para o respondente...">
+                </div>
+                <div class="field" style="margin-bottom:4px">
+                  <label>Escala de avaliação (0–3)</label>
+                </div>
+                <div class="acc-item">
+                  <div class="acc-hdr" onclick="this.nextElementSibling.classList.toggle('open')">
+                    <span><span class="lvl-badge l0">Nível 0</span> Não existe</span>
+                    <span style="font-size:11px;color:#AAA">⌄</span>
+                  </div>
+                  <div class="acc-body open">
+                    <div class="field" style="margin-bottom:7px"><label>Descrição *</label><input type="text" value="Nenhuma política ou iniciativa formalizada."></div>
+                    <div class="field" style="margin-bottom:0"><label>Detalhamento <span style="font-weight:400;color:#AAA">(opcional)</span></label><input type="text" placeholder="Complemento..."></div>
+                  </div>
+                </div>
+                <div class="acc-item">
+                  <div class="acc-hdr" onclick="this.nextElementSibling.classList.toggle('open')"><span><span class="lvl-badge l1">Nível 1</span> Inicial</span><span style="font-size:11px;color:#AAA">›</span></div>
+                  <div class="acc-body"><div class="field" style="margin-bottom:0"><label>Descrição *</label><input type="text" placeholder="O que caracteriza este nível..."></div></div>
+                </div>
+                <div class="acc-item">
+                  <div class="acc-hdr" onclick="this.nextElementSibling.classList.toggle('open')"><span><span class="lvl-badge l2">Nível 2</span> Em desenvolvimento</span><span style="font-size:11px;color:#AAA">›</span></div>
+                  <div class="acc-body"><div class="field" style="margin-bottom:0"><label>Descrição *</label><input type="text" placeholder="O que caracteriza este nível..."></div></div>
+                </div>
+                <div class="acc-item">
+                  <div class="acc-hdr" onclick="this.nextElementSibling.classList.toggle('open')"><span><span class="lvl-badge l3">Nível 3</span> Consolidado</span><span style="font-size:11px;color:#AAA">›</span></div>
+                  <div class="acc-body"><div class="field" style="margin-bottom:0"><label>Descrição *</label><input type="text" placeholder="O que caracteriza este nível..."></div></div>
+                </div>
+              </div>
+              <div class="drawer-foot">
+                <button class="btn-s">Cancelar</button>
+                <button class="btn-p">Salvar pergunta ✓</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 3: PROJETO / DETALHE -->
+      <div class="screen" id="s3">
+        <div class="rail">
+          <div class="rail-logo">GN</div>
+          <div class="rail-icon" title="Dashboard">⊟</div>
+          <div class="rail-icon active" title="Projetos">◈</div>
+          <div class="rail-icon" title="Indicadores">⊞</div>
+          <div class="rail-icon" title="Análise">◐</div>
+          <div class="rail-icon" title="Comunicação">✉</div>
+          <div class="rail-sep"></div>
+          <div class="rail-icon" style="margin-top:auto">⚙</div>
+        </div>
+        <div class="submenu">
+          <div class="sm-logo">GoNext On</div>
+          <div class="sm-section">Projetos</div>
+          <div class="sm-item active">Todos os Projetos</div>
+          <div class="sm-item">Empresas</div>
+        </div>
+        <div class="main">
+          <div class="topbar">
+            <div>
+              <div class="topbar-bread">Projetos › Plantar Agro</div>
+              <div class="topbar-title">Plantar Agro Ltda.</div>
+            </div>
+            <div class="topbar-actions">
+              <span class="badge green" style="padding:4px 10px;font-size:11px">Em andamento</span>
+              <button class="btn-s">Editar projeto</button>
+              <button class="btn-g">Ver resultados</button>
+            </div>
+          </div>
+          <div class="proj-header">
+            <div class="proj-meta">
+              <div class="proj-meta-item">Indicador: <span>Maturidade de Governança</span></div>
+              <div class="proj-meta-item">Consultor: <span>Júlia Mendes</span></div>
+              <div class="proj-meta-item">Período: <span>03/06/2026 – 06/06/2026</span></div>
+              <div class="proj-meta-item">Prazo: <span style="color:#A32D2D;font-weight:600">1 dia restante</span></div>
+              <div class="proj-meta-item">Respostas: <span>3 de 5 (60%)</span></div>
+            </div>
+          </div>
+          <div class="tab-bar">
+            <div class="tab">Visão Geral</div>
+            <div class="tab active">Respondentes</div>
+            <div class="tab">Resultados</div>
+            <div class="tab">Avaliação Consultor</div>
+            <div class="tab">Documentos</div>
+            <div class="tab">Histórico</div>
+          </div>
+          <div class="content" style="padding:0">
+            <div style="padding:14px 16px;background:#F8F8FC;border-bottom:1px solid #EEEEEE;display:flex;align-items:center;gap:12px">
+              <input type="text" placeholder="Buscar respondente..." style="padding:6px 10px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px;width:220px">
+              <select style="padding:6px 10px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px">
+                <option>Todos os status</option><option>Concluído</option><option>Em andamento</option><option>Não abriu</option>
+              </select>
+              <button class="btn-s" style="margin-left:auto;font-size:11px">Reenviar todos (2)</button>
+            </div>
+            <table class="tbl">
+              <colgroup><col style="width:180px"><col style="width:130px"><col style="width:130px"><col style="width:90px"><col style="width:110px"><col style="width:100px"><col></colgroup>
+              <thead><tr><th>Nome</th><th>Cargo</th><th>Vínculo familiar</th><th>Início</th><th>Conclusão</th><th>Status</th><th>Ações</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Roberto Almeida</strong></td><td>Sócio e Dir. Presidente</td><td><span class="badge purple">Membro da família</span></td><td>04/06</td><td>04/06 14:32</td><td><span class="badge green">Concluído</span></td><td><button class="btn-s" style="font-size:10px;padding:2px 7px">Ver resp.</button></td></tr>
+                <tr><td><strong>Carla Almeida</strong></td><td>Dir. Financeira</td><td><span class="badge purple">Membro da família</span></td><td>04/06</td><td>05/06 09:14</td><td><span class="badge green">Concluído</span></td><td><button class="btn-s" style="font-size:10px;padding:2px 7px">Ver resp.</button></td></tr>
+                <tr><td><strong>Carlos Moreira</strong></td><td>Dir. Operações</td><td><span class="badge gray">Exec. não familiar</span></td><td>05/06</td><td>05/06 17:48</td><td><span class="badge green">Concluído</span></td><td><button class="btn-s" style="font-size:10px;padding:2px 7px">Ver resp.</button></td></tr>
+                <tr><td><strong>Ana Beatriz A.</strong></td><td>—</td><td><span class="badge amber">Herdeira</span></td><td>—</td><td>—</td><td><span class="badge amber">Não abriu</span></td><td><button class="btn-p" style="font-size:10px;padding:2px 7px">Reenviar</button></td></tr>
+                <tr><td><strong>Paulo Almeida</strong></td><td>—</td><td><span class="badge amber">Herdeiro</span></td><td>05/06</td><td>—</td><td><span class="badge blue">Em andamento</span></td><td><button class="btn-s" style="font-size:10px;padding:2px 7px">Reenviar</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 4: ANÁLISE / RESULTADOS -->
+      <div class="screen" id="s4">
+        <div class="rail">
+          <div class="rail-logo">GN</div>
+          <div class="rail-icon" title="Dashboard">⊟</div>
+          <div class="rail-icon" title="Projetos">◈</div>
+          <div class="rail-icon" title="Indicadores">⊞</div>
+          <div class="rail-icon active" title="Análise">◐</div>
+          <div class="rail-icon" title="Comunicação">✉</div>
+          <div class="rail-sep"></div>
+          <div class="rail-icon" style="margin-top:auto">⚙</div>
+        </div>
+        <div class="submenu">
+          <div class="sm-logo">GoNext On</div>
+          <div class="sm-section">Análise</div>
+          <div class="sm-item active">Resultados</div>
+          <div class="sm-item">Comparativos</div>
+          <div class="sm-item">Relatórios</div>
+        </div>
+        <div class="main">
+          <div class="topbar">
+            <div>
+              <div class="topbar-bread">Análise › Casa China</div>
+              <div class="topbar-title">Resultados — Casa China Comércio</div>
+            </div>
+            <div class="topbar-actions">
+              <select style="padding:5px 10px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px">
+                <option>Todos os respondentes</option><option>Família</option><option>Executivos</option><option>Herdeiros</option>
+              </select>
+              <button class="btn-s">Exportar PDF</button>
+              <button class="btn-g">Comparar com anterior</button>
+            </div>
+          </div>
+          <div class="tab-bar">
+            <div class="tab active">Consolidado</div>
+            <div class="tab">Por respondente</div>
+            <div class="tab">Avaliação do Consultor</div>
+            <div class="tab">Comparativo</div>
+          </div>
+          <div class="content">
+            <div class="score-hero">
+              <div>
+                <div class="score-big">1,8</div>
+                <div class="score-label">Score geral / 3,0</div>
+                <div style="margin-top:8px;font-size:11px;color:#AFA9EC">5 respondentes · Concluído em 05/06/2026</div>
+              </div>
+              <div class="score-breakdown">
+                <div class="score-row"><div class="score-name">Gestão</div><div class="score-bar-bg"><div class="score-bar" style="width:75%"></div></div><div class="score-num">2,2</div></div>
+                <div class="score-row"><div class="score-name">Família</div><div class="score-bar-bg"><div class="score-bar" style="width:50%"></div></div><div class="score-num">1,5</div></div>
+                <div class="score-row"><div class="score-name">Sociedade</div><div class="score-bar-bg"><div class="score-bar" style="width:45%"></div></div><div class="score-num">1,3</div></div>
+                <div class="score-row"><div class="score-name">Governança</div><div class="score-bar-bg"><div class="score-bar" style="width:53%"></div></div><div class="score-num">1,6</div></div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div class="insight-box">
+                <div class="insight-hdr">⚡ Pontos críticos (notas mais baixas)</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#A32D2D"></div>Planejamento Sucessório — nota 0,8 · maior divergência entre respondentes</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#A32D2D"></div>Políticas formais de família — nota 1,0 · percepção uniforme de baixa maturidade</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#A32D2D"></div>Conselho de Sócios — nota 1,1 · baixa ritualização de decisões colegiadas</div>
+              </div>
+              <div class="insight-box">
+                <div class="insight-hdr">✓ Pontos fortes (notas mais altas)</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#3B6D11"></div>Gestão Operacional — nota 2,6 · forte alinhamento entre respondentes</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#3B6D11"></div>Processos e tecnologia — nota 2,4 · percepção positiva unânime</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#3B6D11"></div>Comprometimento familiar — nota 2,2 · valores reconhecidos pelo grupo</div>
+              </div>
+              <div class="insight-box">
+                <div class="insight-hdr">⚖ Alinhamento vs. Divergência</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#185FA5"></div><strong>Maior alinhamento:</strong> Gestão Operacional · todos entre 2,4–2,8</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#A32D2D"></div><strong>Maior divergência:</strong> Sucessão · sócios (1,5) vs herdeiros (0,3)</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#854F0B"></div><strong>Assimetria geracional:</strong> herdeiros consistentemente mais críticos em Governança</div>
+              </div>
+              <div class="insight-box">
+                <div class="insight-hdr">💡 Insights IA — Recomendações</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#534AB7"></div>Estruturar Conselho de Sócios com regimento, agenda e competências formais</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#534AB7"></div>Criar Fórum Familiar como espaço permanente de diálogo geracional</div>
+                <div class="insight-item"><div class="insight-dot" style="background:#534AB7"></div>Iniciar plano de sucessão com critérios objetivos de elegibilidade</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 5: ACOMPANHAMENTO -->
+      <div class="screen" id="s5">
+        <div class="rail">
+          <div class="rail-logo">GN</div>
+          <div class="rail-icon" title="Dashboard">⊟</div>
+          <div class="rail-icon" title="Projetos">◈</div>
+          <div class="rail-icon" title="Indicadores">⊞</div>
+          <div class="rail-icon" title="Análise">◐</div>
+          <div class="rail-icon active" title="Comunicação">✉</div>
+          <div class="rail-sep"></div>
+          <div class="rail-icon" style="margin-top:auto">⚙</div>
+        </div>
+        <div class="submenu">
+          <div class="sm-logo">GoNext On</div>
+          <div class="sm-section">Comunicação</div>
+          <div class="sm-item active">Acompanhamento</div>
+          <div class="sm-item">Régua de E-mails</div>
+        </div>
+        <div class="main">
+          <div class="topbar">
+            <div>
+              <div class="topbar-title">Acompanhamento de Respostas</div>
+              <div class="topbar-bread">Comunicação · Visão em tempo real</div>
+            </div>
+            <div class="topbar-actions">
+              <button class="btn-s">Exportar relatório</button>
+              <button class="btn-p">Reenviar selecionados</button>
+            </div>
+          </div>
+          <div class="content" style="padding:0">
+            <div style="padding:12px 16px;background:#F8F8FC;border-bottom:1px solid #EEEEEE;display:flex;align-items:center;gap:10px">
+              <input type="text" placeholder="Buscar empresa ou projeto..." style="padding:6px 10px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px;width:240px">
+              <select style="padding:6px 10px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px"><option>Todos os status</option><option>Em andamento</option><option>Concluído</option><option>Atrasado</option></select>
+              <select style="padding:6px 10px;border:1px solid #D5D5E0;border-radius:5px;font-size:12px"><option>Todos os consultores</option><option>Júlia</option><option>Paulo</option><option>Bruna</option></select>
+            </div>
+            <table class="tbl">
+              <colgroup><col style="width:160px"><col style="width:170px"><col style="width:80px"><col style="width:150px"><col style="width:90px"><col style="width:100px"><col></colgroup>
+              <thead><tr><th>Empresa</th><th>Indicador</th><th>Consultor</th><th>Progresso</th><th>Prazo</th><th>Status</th><th>Ações</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>Plantar Agro</strong></td>
+                  <td>Maturidade de Gov.</td>
+                  <td>Júlia</td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <div class="prog-bar-bg"><div class="prog-bar" style="width:60%"></div></div>
+                      <span style="font-size:11px;color:#555">3/5</span>
+                    </div>
+                  </td>
+                  <td style="color:#A32D2D;font-weight:600">06/06 · 1d</td>
+                  <td><span class="badge green">Em andamento</span></td>
+                  <td><button class="btn-p" style="font-size:10px;padding:2px 8px">Reenviar (2)</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Casa China</strong></td>
+                  <td>Maturidade de Gov.</td>
+                  <td>Júlia</td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <div class="prog-bar-bg"><div class="prog-bar" style="width:100%;background:#0F6E56"></div></div>
+                      <span style="font-size:11px;color:#555">5/5</span>
+                    </div>
+                  </td>
+                  <td>08/06 · 3d</td>
+                  <td><span class="badge purple">Aguardando análise</span></td>
+                  <td><button class="btn-g" style="font-size:10px;padding:2px 8px">Ver resultado</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Família Bezerra</strong></td>
+                  <td>Prontidão Sucessor</td>
+                  <td>Paulo</td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <div class="prog-bar-bg"><div class="prog-bar" style="width:0%"></div></div>
+                      <span style="font-size:11px;color:#555">0/4</span>
+                    </div>
+                  </td>
+                  <td>20/06 · 15d</td>
+                  <td><span class="badge amber">Convites enviados</span></td>
+                  <td><button class="btn-s" style="font-size:10px;padding:2px 8px">Reenviar todos</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Grupo Tavares</strong></td>
+                  <td>Maturidade de Gov.</td>
+                  <td>Bruna</td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <div class="prog-bar-bg"><div class="prog-bar" style="width:33%"></div></div>
+                      <span style="font-size:11px;color:#555">2/6</span>
+                    </div>
+                  </td>
+                  <td>30/06 · 25d</td>
+                  <td><span class="badge green">Em andamento</span></td>
+                  <td><button class="btn-s" style="font-size:10px;padding:2px 8px">Reenviar (4)</button></td>
+                </tr>
+                <tr>
+                  <td><strong>NH Agropecuária</strong></td>
+                  <td>Maturidade de Gov.</td>
+                  <td>Júlia</td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <div class="prog-bar-bg"><div class="prog-bar" style="width:0%"></div></div>
+                      <span style="font-size:11px;color:#555">0/8</span>
+                    </div>
+                  </td>
+                  <td>15/07 · 40d</td>
+                  <td><span class="badge gray">Aguardando início</span></td>
+                  <td><button class="btn-s" style="font-size:10px;padding:2px 8px">Enviar convites</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <div style="padding:14px 16px;border-top:1px solid #EEEEEE">
+              <div class="card-title" style="margin-bottom:10px">Detalhe — Plantar Agro</div>
+              <div class="respondente-grid">
+                <div class="resp-card">
+                  <div class="resp-name">Roberto Almeida</div>
+                  <div class="resp-role">Sócio · Membro da família</div>
+                  <div class="resp-status"><span class="badge green">Concluído — 04/06</span></div>
+                </div>
+                <div class="resp-card">
+                  <div class="resp-name">Carla Almeida</div>
+                  <div class="resp-role">Dir. Financeira · Membro da família</div>
+                  <div class="resp-status"><span class="badge green">Concluído — 05/06</span></div>
+                </div>
+                <div class="resp-card">
+                  <div class="resp-name">Carlos Moreira</div>
+                  <div class="resp-role">Dir. Operações · Exec. não familiar</div>
+                  <div class="resp-status"><span class="badge green">Concluído — 05/06</span></div>
+                </div>
+                <div class="resp-card">
+                  <div class="resp-name">Ana Beatriz A.</div>
+                  <div class="resp-role">— · Herdeira</div>
+                  <div class="resp-status"><span class="badge amber">Não abriu</span></div>
+                </div>
+                <div class="resp-card">
+                  <div class="resp-name">Paulo Almeida</div>
+                  <div class="resp-role">— · Herdeiro</div>
+                  <div class="resp-status"><span class="badge blue">Em andamento</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+const urls={'s1':'rede.gonext.com.br/dashboard','s2':'rede.gonext.com.br/indicadores/diagnostico-esg/editor','s3':'rede.gonext.com.br/projetos/plantar-agro/respondentes','s4':'rede.gonext.com.br/analise/casa-china/resultados','s5':'rede.gonext.com.br/comunicacao/acompanhamento'};
+document.querySelectorAll('.snav-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.snav-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    btn.classList.add('active');
+    const s=btn.dataset.s;
+    document.getElementById(s).classList.add('active');
+    document.getElementById('url-bar').textContent=urls[s];
+  });
+});
+</script>
+</body>
+</html>
