@@ -19,6 +19,13 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // semantic color variants
+        red:   "bg-[#FCEBEB] text-[#A32D2D]",
+        amber: "bg-[#FAEEDA] text-[#BA7517]",
+        green: "bg-[#EAF3DE] text-[#639922]",
+        blue:  "bg-[#E6F1FB] text-[#185FA5]",
+        teal:  "bg-[#E1F5EE] text-[#0F6E56]",
+        gray:  "bg-[#F0F0F4] text-[#666677]",
       },
     },
     defaultVariants: {

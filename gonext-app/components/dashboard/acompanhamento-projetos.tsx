@@ -1,0 +1,179 @@
+"use client"
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardHeader, CardTitle } from "@/components/ui/card"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { EmptyState, useToast } from "@/components/ui/toast"
+import { ArrowUpRight, Download, ListChecks, Send } from "lucide-react"
+import Link from "next/link"
+
+const projetos = [
+  { id: 1, empresa: "Plantar Agro", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 60, respondentes: "3/5", prazo: "06/06 · 1d", prazoUrgente: true, status: "Em andamento", statusVariant: "green" as const },
+  { id: 7, empresa: "Casa China", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 100, respondentes: "5/5", prazo: "08/06 · 3d", prazoUrgente: false, status: "Aguardando análise", statusVariant: "default" as const },
+  { id: 8, empresa: "Família Bezerra", indicador: "Prontidão Sucessor", consultor: "Paulo", pct: 0, respondentes: "0/4", prazo: "20/06 · 15d", prazoUrgente: false, status: "Convites enviados", statusVariant: "amber" as const },
+  { id: 9, empresa: "Grupo Tavares", indicador: "Maturidade de Gov.", consultor: "Bruna", pct: 33, respondentes: "2/6", prazo: "30/06 · 25d", prazoUrgente: false, status: "Em andamento", statusVariant: "green" as const },
+  { id: 10, empresa: "NH Agropecuária", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 0, respondentes: "0/8", prazo: "15/07 · 40d", prazoUrgente: false, status: "Aguardando início", statusVariant: "gray" as const },
+]
+
+const detalhesPorEmpresa: Record<string, { nome: string; role: string; status: string; statusVariant: "green" | "amber" | "blue" | "gray" }[]> = {
+  "Plantar Agro": [
+    { nome: "Roberto Almeida", role: "Sócio · Membro da família", status: "Concluído — 04/06", statusVariant: "green" },
+    { nome: "Carla Almeida", role: "Dir. Financeira · Família", status: "Concluído — 05/06", statusVariant: "green" },
+    { nome: "Carlos Moreira", role: "Dir. Operações · Exec.", status: "Concluído — 05/06", statusVariant: "green" },
+    { nome: "Ana Beatriz A.", role: "— · Herdeira", status: "Não abriu", statusVariant: "amber" },
+    { nome: "Paulo Almeida", role: "— · Herdeiro", status: "Em andamento", statusVariant: "blue" },
+  ],
+}
+
+export function AcompanhamentoProjetos() {
+  const { toast } = useToast()
+  const router = useRouter()
+  const [selecionados, setSelecionados] = useState<string[]>([])
+  const [reenviarOpen, setReenviarOpen] = useState(false)
+  const [detalheEmpresa, setDetalheEmpresa] = useState(projetos[0].empresa)
+  const detalhes = detalhesPorEmpresa[detalheEmpresa] ?? []
+
+  const toggle = (empresa: string) => {
+    setSelecionados((prev) => prev.includes(empresa) ? prev.filter((e) => e !== empresa) : [...prev, empresa])
+  }
+
+  const toggleAll = () => {
+    setSelecionados((prev) => prev.length === projetos.length ? [] : projetos.map((p) => p.empresa))
+  }
+
+  const handleExportar = () => {
+    const header = ["Empresa", "Indicador", "Consultor", "Progresso", "Respondentes", "Prazo", "Status"]
+    const rows = projetos.map((p) => [p.empresa, p.indicador, p.consultor, `${p.pct}%`, p.respondentes, p.prazo, p.status])
+    const csv = [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = "acompanhamento.csv"
+    a.click()
+    URL.revokeObjectURL(url)
+    toast({ title: "Exportação concluída", description: "O arquivo acompanhamento.csv foi baixado." })
+  }
+
+  const handleReenviarSelecionados = () => {
+    toast({ title: "Lembretes enviados", description: `Reenviado o questionário para os respondentes pendentes de ${selecionados.length} projeto(s).`, variant: "info" })
+    setSelecionados([])
+  }
+
+  const handleReenviarUm = (empresa: string) => {
+    toast({ title: "Lembrete enviado", description: `Reenviado o questionário para os respondentes pendentes de ${empresa}.`, variant: "info" })
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <div className="w-5 h-5 rounded-full bg-[#EEEDFE] flex items-center justify-center">
+            <ListChecks size={11} className="text-[#534AB7]" />
+          </div>
+          <span className="text-sm font-semibold">Acompanhamento de Projetos</span>
+          <Badge variant="gray">{projetos.length}</Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={handleExportar}><Download size={12} /> Exportar</Button>
+          <Button size="sm" disabled={selecionados.length === 0} onClick={() => setReenviarOpen(true)}>
+            <Send size={12} /> Reenviar selecionados{selecionados.length > 0 ? ` (${selecionados.length})` : ""}
+          </Button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-border overflow-hidden">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="bg-muted border-b border-border">
+              <th className="px-4 py-2 w-8">
+                <input type="checkbox" checked={selecionados.length === projetos.length} onChange={toggleAll} className="accent-[#534AB7]" />
+              </th>
+              {["Empresa", "Indicador", "Consultor", "Progresso", "Prazo", "Status", "Ação"].map((h) => (
+                <th key={h} className="text-left px-4 py-2 text-[11px] font-bold text-muted-foreground uppercase tracking-wide">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {projetos.map((p) => (
+              <tr
+                key={p.empresa}
+                onClick={() => setDetalheEmpresa(p.empresa)}
+                className={`border-b border-border last:border-b-0 hover:bg-accent/30 transition-colors duration-100 cursor-pointer ${detalheEmpresa === p.empresa ? "bg-accent/40" : ""}`}
+              >
+                <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" checked={selecionados.includes(p.empresa)} onChange={() => toggle(p.empresa)} className="accent-[#534AB7]" />
+                </td>
+                <td className="px-4 py-3.5 font-semibold text-foreground">{p.empresa}</td>
+                <td className="px-4 py-3.5 text-muted-foreground">{p.indicador}</td>
+                <td className="px-4 py-3.5 text-muted-foreground">{p.consultor}</td>
+                <td className="px-4 py-3.5">
+                  <div className="flex items-center gap-2">
+                    <div className="w-24 h-1.5 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-700 ease-out"
+                        style={{ width: `${p.pct}%`, background: p.pct === 100 ? "var(--color-success)" : "var(--primary)" }}
+                      />
+                    </div>
+                    <span className="text-muted-foreground">{p.respondentes}</span>
+                  </div>
+                </td>
+                <td className={`px-4 py-3.5 font-medium ${p.prazoUrgente ? "text-danger" : "text-muted-foreground"}`}>{p.prazo}</td>
+                <td className="px-4 py-3.5"><Badge variant={p.statusVariant}>{p.status}</Badge></td>
+                <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                  {p.status === "Aguardando análise"
+                    ? <Button variant="default" size="sm" className="h-6 text-[11px] px-2" onClick={() => router.push("/analise/resultados")}>Ver resultado</Button>
+                    : p.respondentes.startsWith("0/")
+                      ? <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Enviar convites</Button>
+                      : <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Reenviar lembrete</Button>
+                  }
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Detail card */}
+      <Card className="mt-3">
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle>Detalhe — {detalheEmpresa} · respondentes</CardTitle>
+          <Link href={`/empresas/${projetos.find((p) => p.empresa === detalheEmpresa)?.id ?? 1}`} className="text-xs text-primary hover:underline flex items-center gap-0.5">
+            Ver empresa <ArrowUpRight size={11} />
+          </Link>
+        </CardHeader>
+        {detalhes.length > 0 ? (
+          <div className="grid grid-cols-3 gap-3 p-4 pt-0">
+            {detalhes.map((d) => (
+              <div key={d.nome} className="bg-muted border border-border rounded-lg p-3">
+                <p className="text-xs font-semibold text-foreground">{d.nome}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{d.role}</p>
+                <div className="mt-2">
+                  <Badge variant={d.statusVariant} className="text-[11px]">{d.status}</Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="px-4 pb-4">
+            <EmptyState
+              title="Sem detalhamento por respondente"
+              description="Esta empresa ainda não possui respondentes cadastrados para este projeto."
+            />
+          </div>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        open={reenviarOpen}
+        onOpenChange={setReenviarOpen}
+        title="Reenviar selecionados?"
+        description={`Um lembrete será enviado para os respondentes pendentes de ${selecionados.length} projeto(s) selecionado(s).`}
+        confirmLabel="Reenviar"
+        onConfirm={handleReenviarSelecionados}
+      />
+    </div>
+  )
+}

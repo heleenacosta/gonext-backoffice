@@ -1,8 +1,17 @@
+"use client"
+import { useState } from "react"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Download, TrendingUp, TrendingDown, Minus } from "lucide-react"
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+} from "@/components/ui/dialog"
+import { useToast, EmptyState } from "@/components/ui/toast"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Download, TrendingUp, TrendingDown, Minus, History } from "lucide-react"
+
+const RESPONDENTE_OPCOES = ["Todos os respondentes", "Família", "Executivos", "Herdeiros"]
 
 const scores = [
   { tema: "Gestão", score: 2.2, pct: 73 },
@@ -42,22 +51,51 @@ const insights = [
   },
 ]
 
+const avaliacaoConsultor = [
+  { tema: "Gestão", consultor: 2.0, respondentes: 2.2 },
+  { tema: "Família", consultor: 1.2, respondentes: 1.5 },
+  { tema: "Governança", consultor: 1.4, respondentes: 1.6 },
+  { tema: "Sociedade", consultor: 1.1, respondentes: 1.3 },
+]
+
+const respondentesPorGrupo: Record<string, { nome: string; cargo: string; score: number }[]> = {
+  "Família": [
+    { nome: "Roberto Almeida", cargo: "Sócio e Dir. Presidente", score: 64 },
+    { nome: "Carla Almeida", cargo: "Dir. Financeira", score: 58 },
+  ],
+  "Executivos": [
+    { nome: "Carlos Moreira", cargo: "Dir. Operações", score: 71 },
+  ],
+  "Herdeiros": [],
+}
+
 export default function ResultadosPage() {
+  const { toast } = useToast()
+  const [respondenteFiltro, setRespondenteFiltro] = useState("Todos os respondentes")
+  const [compararOpen, setCompararOpen] = useState(false)
+
+  const handleExportarPdf = () => {
+    toast({ title: "Exportando PDF", description: "Use a janela de impressão para salvar o relatório como PDF." })
+    setTimeout(() => window.print(), 300)
+  }
+
   return (
     <>
       <Topbar
         title="Resultados — Casa China Comércio"
-        breadcrumb="Análise › Casa China"
+
         actions={
           <>
-            <select className="h-8 px-2 border border-[#D5D5E0] rounded-md text-xs text-[#555] bg-white focus:outline-none">
-              <option>Todos os respondentes</option>
-              <option>Família</option>
-              <option>Executivos</option>
-              <option>Herdeiros</option>
-            </select>
-            <Button variant="secondary" size="sm"><Download size={12} /> Exportar PDF</Button>
-            <Button variant="purple" size="sm">Comparar com anterior</Button>
+            <Select value={respondenteFiltro} onValueChange={setRespondenteFiltro}>
+              <SelectTrigger className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RESPONDENTE_OPCOES.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Button variant="secondary" size="sm" onClick={handleExportarPdf}><Download size={12} /> Exportar PDF</Button>
+            <Button variant="default" size="sm" onClick={() => setCompararOpen(true)}>Comparar com anterior</Button>
           </>
         }
       />
@@ -119,16 +157,109 @@ export default function ResultadosPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="respondentes">
-          <div className="p-5 text-sm text-[#888]">Respostas individuais comparadas por pergunta e tema.</div>
+        <TabsContent value="respondentes" className="overflow-y-auto">
+          <div className="p-5">
+            {respondenteFiltro === "Todos os respondentes" ? (
+              <p className="text-sm text-muted-foreground">Respostas individuais comparadas por pergunta e tema.</p>
+            ) : (() => {
+              const lista = respondentesPorGrupo[respondenteFiltro] ?? []
+              return lista.length === 0 ? (
+                <EmptyState
+                  title="Nenhum respondente neste grupo"
+                  description={`Não há respondentes do grupo "${respondenteFiltro}" com respostas registradas neste diagnóstico.`}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {lista.map((r) => (
+                    <div key={r.nome} className="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">{r.nome}</p>
+                        <p className="text-[11px] text-muted-foreground">{r.cargo}</p>
+                      </div>
+                      <span className="text-sm font-semibold text-[#534AB7]">{r.score}/100</span>
+                    </div>
+                  ))}
+                </div>
+              )
+            })()}
+          </div>
         </TabsContent>
-        <TabsContent value="consultor">
-          <div className="p-5 text-sm text-[#888]">Score do consultor lado a lado com a média dos respondentes.</div>
+        <TabsContent value="consultor" className="overflow-y-auto">
+          <div className="p-5 space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Avaliação do Consultor x Média dos Respondentes</CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0 px-5 pb-5 space-y-4">
+                {avaliacaoConsultor.map((a) => (
+                  <div key={a.tema} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-foreground">{a.tema}</span>
+                      <span className="text-muted-foreground">
+                        Consultor <span className="font-semibold text-[#534AB7]">{a.consultor.toFixed(1)}</span>
+                        {"  ·  "}
+                        Respondentes <span className="font-semibold text-[#0F6E56]">{a.respondentes.toFixed(1)}</span>
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="h-1.5 bg-[#EEEDFE] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-[#534AB7]" style={{ width: `${(a.consultor / 3) * 100}%` }} />
+                      </div>
+                      <div className="h-1.5 bg-[#E1F5EE] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-[#0F6E56]" style={{ width: `${(a.respondentes / 3) * 100}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div className="flex items-center gap-4 pt-2 text-[11px] text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#534AB7]" /> Avaliação do consultor
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#0F6E56]" /> Média dos respondentes
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Observações do consultor</CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0 px-5 pb-5">
+                <p className="text-xs text-[#555] leading-relaxed">
+                  A percepção do consultor está, em geral, alinhada com a média dos respondentes, com diferença mais
+                  relevante no tema Família — os respondentes avaliam o tema de forma mais positiva do que a observação
+                  em campo sugere. Recomenda-se aprofundar a conversa com a família sobre os pontos de Sucessão e
+                  Conselho de Sócios na próxima sessão.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
-        <TabsContent value="comparativo">
-          <div className="p-5 text-sm text-[#888]">Evolução temporal entre diagnósticos da mesma empresa.</div>
+        <TabsContent value="comparativo" className="overflow-y-auto">
+          <div className="p-5">
+            <EmptyState
+              icon={<History size={28} />}
+              title="Nenhum diagnóstico anterior"
+              description="Esta é a primeira avaliação registrada para Casa China Comércio. Quando um novo diagnóstico for concluído, a evolução do score por tema aparecerá aqui."
+            />
+          </div>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={compararOpen} onOpenChange={setCompararOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Comparar com avaliação anterior</DialogTitle>
+            <DialogDescription>Evolução do score entre o diagnóstico atual e o anterior desta empresa.</DialogDescription>
+          </DialogHeader>
+          <EmptyState
+            icon={<History size={28} />}
+            title="Nenhuma avaliação anterior"
+            description="Esta é a primeira avaliação registrada para Casa China Comércio. A comparação ficará disponível após o próximo diagnóstico."
+          />
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
