@@ -7,9 +7,15 @@ interface TopbarProps {
   search?: boolean
   searchPlaceholder?: string
   actions?: React.ReactNode
+  userName?: string
+  userRole?: string
+  userInitials?: string
 }
 
-export function Topbar({ title, search, searchPlaceholder = "Buscar empresa, indicador ou projeto...", actions }: TopbarProps) {
+export function Topbar({
+  title, search, searchPlaceholder = "Buscar empresa, indicador ou projeto...", actions,
+  userName = "Helena C.", userRole = "Consultora", userInitials = "HC",
+}: TopbarProps) {
   return (
     <header className="h-14 border-b border-border bg-card flex items-center px-6 gap-4 shrink-0">
       {/* Left: search or title */}
@@ -36,11 +42,11 @@ export function Topbar({ title, search, searchPlaceholder = "Buscar empresa, ind
         {actions}
         <div className="flex items-center gap-2 pl-2 border-l border-border ml-1">
           <Avatar className="h-8 w-8">
-            <AvatarFallback className="text-xs bg-primary text-primary-foreground">HC</AvatarFallback>
+            <AvatarFallback className="text-xs bg-primary text-primary-foreground">{userInitials}</AvatarFallback>
           </Avatar>
           <div className="leading-none">
-            <p className="text-xs font-semibold text-foreground">Helena C.</p>
-            <p className="text-[10px] text-muted-foreground">Consultora</p>
+            <p className="text-xs font-semibold text-foreground">{userName}</p>
+            <p className="text-[10px] text-muted-foreground">{userRole}</p>
           </div>
         </div>
       </div>

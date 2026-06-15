@@ -29,9 +29,17 @@ import {
 type Unidade = { uf: string; nome: string; score: number }
 
 // ── Cronograma: tipos ────────────────────────────────────────────
-type EtapaTipo = "assessment" | "reuniao" | "visita" | "avaliacao"
-type Etapa = { etapa: string; tipo: EtapaTipo; responsavel: string; concluido: boolean; data: string | null }
-type IndicadorCronograma = { indicador: string; etapas: Etapa[] }
+type Adendo = { inicio: string; fim: string; motivo: string; data: string }
+type Atividade = {
+  id: string
+  nome: string
+  inicio: string
+  fim: string
+  concluida: boolean
+  comentario?: string
+  adendos: Adendo[]
+}
+type Fase = { id: string; nome: string; atividades: Atividade[] }
 
 type ReuniaoTipo = "online" | "presencial"
 type Reuniao = {
@@ -44,20 +52,6 @@ type Reuniao = {
   notificado?: boolean
   documento?: string
 }
-
-const TIPO_ETAPA_LABEL: Record<EtapaTipo, string> = {
-  assessment: "Assessment",
-  reuniao: "Reunião Online",
-  visita: "Visita",
-  avaliacao: "Avaliação",
-}
-const TIPO_ETAPA_ICON: Record<EtapaTipo, typeof Video> = {
-  assessment: ListChecks,
-  reuniao: Video,
-  visita: MapPin,
-  avaliacao: BarChart2,
-}
-const ETAPA_VINCULAVEL = (tipo: EtapaTipo) => tipo === "reuniao" || tipo === "visita"
 
 const empresasData: Record<string, {
   nome: string; setor: string; consultor: string; inicio: string; fim: string; score: number; unidades?: Unidade[]
@@ -359,30 +353,45 @@ const usuariosIniciais: UsuarioProjeto[] = [
   { nome: "André Costa",     cargo: "Diretor TI",  email: "andre@empresa.com",    whatsapp: "(11) 97777-2005" },
 ]
 
-// Cronograma do projeto — etapas dos indicadores aplicados
-const cronogramaIndicadores: IndicadorCronograma[] = [
+// Cronograma do projeto — fases e atividades previstas
+const fasesIniciais: Fase[] = [
   {
-    indicador: "Avaliação de Compliance",
-    etapas: [
-      { etapa: "Assessment", tipo: "assessment", responsavel: "Carlos Souza, Mariana Lima, Roberto Farias, Patrícia Mendes, André Costa", concluido: true, data: "14/02/2025" },
-      { etapa: "Visita do consultor", tipo: "visita", responsavel: "Helena Costa", concluido: true, data: "18/02/2025" },
-      { etapa: "Avaliação do consultor", tipo: "avaliacao", responsavel: "Helena Costa", concluido: true, data: "20/02/2025" },
+    id: "f1", nome: "1. Diagnóstico",
+    atividades: [
+      { id: "f1a1", nome: "Entrevistas", inicio: "13/01/2025", fim: "24/01/2025", concluida: true, adendos: [] },
+      { id: "f1a2", nome: "Diagnóstico", inicio: "27/01/2025", fim: "07/02/2025", concluida: true, adendos: [] },
     ],
   },
   {
-    indicador: "Maturidade de Governança",
-    etapas: [
-      { etapa: "Assessment", tipo: "assessment", responsavel: "—", concluido: false, data: null },
-      { etapa: "Visita do consultor", tipo: "visita", responsavel: "—", concluido: false, data: null },
-      { etapa: "Avaliação do consultor", tipo: "avaliacao", responsavel: "—", concluido: false, data: null },
+    id: "f2", nome: "2. Instrumentos de Governança",
+    atividades: [
+      {
+        id: "f2a1", nome: "Reuniões", inicio: "10/02/2025", fim: "28/02/2025", concluida: false,
+        comentario: "Reunião remarcada a pedido do cliente",
+        adendos: [{ inicio: "10/02/2025", fim: "14/02/2025", motivo: "Reunião cancelada", data: "12/02/2025" }],
+      },
+      { id: "f2a2", nome: "Entrega do documento de PDGC", inicio: "03/03/2025", fim: "14/03/2025", concluida: false, adendos: [] },
     ],
   },
   {
-    indicador: "Maturidade ESG",
-    etapas: [
-      { etapa: "Assessment", tipo: "assessment", responsavel: "—", concluido: false, data: null },
-      { etapa: "Visita do consultor", tipo: "visita", responsavel: "—", concluido: false, data: null },
-      { etapa: "Avaliação do consultor", tipo: "avaliacao", responsavel: "—", concluido: false, data: null },
+    id: "f3", nome: "3. Conselho de Administração",
+    atividades: [
+      { id: "f3a1", nome: "Entrega de documento", inicio: "17/03/2025", fim: "28/03/2025", concluida: false, adendos: [] },
+      { id: "f3a2", nome: "Criação do conselho", inicio: "31/03/2025", fim: "11/04/2025", concluida: false, adendos: [] },
+    ],
+  },
+  {
+    id: "f4", nome: "4. Sucessão",
+    atividades: [
+      { id: "f4a1", nome: "PDI", inicio: "14/04/2025", fim: "25/04/2025", concluida: false, adendos: [] },
+      { id: "f4a2", nome: "Assessment", inicio: "28/04/2025", fim: "09/05/2025", concluida: false, adendos: [] },
+      { id: "f4a3", nome: "Reunião", inicio: "12/05/2025", fim: "16/05/2025", concluida: false, adendos: [] },
+    ],
+  },
+  {
+    id: "f5", nome: "5. Acompanhamento",
+    atividades: [
+      { id: "f5a1", nome: "Entrega final do projeto", inicio: "19/05/2025", fim: "30/05/2025", concluida: false, adendos: [] },
     ],
   },
 ]
@@ -1333,8 +1342,8 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
   ]
   const avancoMedio = Math.round(projetos.reduce((acc, p) => acc + p.progresso, 0) / projetos.length)
 
-  const proximasEtapas = cronogramaIndicadores
-    .flatMap(ind => ind.etapas.filter(e => !e.concluido).slice(0, 1).map(e => ({ indicador: ind.indicador, etapa: e.etapa })))
+  const proximasAtividades = fasesIniciais
+    .flatMap(f => f.atividades.filter(a => !a.concluida).slice(0, 1).map(a => ({ fase: f.nome, atividade: a.nome })))
   const reunioesAgendar = reunioes.filter(r => r.status === "agendar")
 
   return (
@@ -1376,18 +1385,18 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
                 </div>
               </div>
             ))}
-            {proximasEtapas.map((e, i) => (
-              <div key={`e-${i}`} className="flex items-start gap-2">
+            {proximasAtividades.map((a, i) => (
+              <div key={`a-${i}`} className="flex items-start gap-2">
                 <div className="w-6 h-6 rounded-md bg-secondary flex items-center justify-center shrink-0 mt-0.5">
                   <Circle size={11} className="text-secondary-foreground" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium leading-snug truncate">{e.etapa}</p>
-                  <p className="text-[10px] text-muted-foreground truncate">{e.indicador}</p>
+                  <p className="text-[11px] font-medium leading-snug truncate">{a.atividade}</p>
+                  <p className="text-[10px] text-muted-foreground truncate">{a.fase}</p>
                 </div>
               </div>
             ))}
-            {reunioesAgendar.length === 0 && proximasEtapas.length === 0 && (
+            {reunioesAgendar.length === 0 && proximasAtividades.length === 0 && (
               <p className="text-[11px] text-muted-foreground">Nenhuma atividade pendente</p>
             )}
           </div>
@@ -1968,47 +1977,116 @@ function UsuariosTab() {
   )
 }
 
+function RemarcarForm({
+  inicio, fim, onCancel, onConfirm,
+}: {
+  inicio: string
+  fim: string
+  onCancel: () => void
+  onConfirm: (inicio: string, fim: string, motivo: string) => void
+}) {
+  const [novoInicio, setNovoInicio] = useState(inicio)
+  const [novoFim, setNovoFim] = useState(fim)
+  const [motivo, setMotivo] = useState("")
+
+  return (
+    <div className="pl-7 pt-2 space-y-2">
+      <p className="text-[10px] font-semibold text-amber-700">
+        Remarcar atividade — o período previsto atual ({inicio || "—"} – {fim || "—"}) será mantido como adendo
+      </p>
+      <div className="flex items-center gap-2">
+        <Input value={novoInicio} onChange={(ev) => setNovoInicio(ev.target.value)} placeholder="Novo início (dd/mm/aaaa)" className="h-7 text-xs w-36" />
+        <Input value={novoFim} onChange={(ev) => setNovoFim(ev.target.value)} placeholder="Novo fim (dd/mm/aaaa)" className="h-7 text-xs w-36" />
+      </div>
+      <Input
+        value={motivo}
+        onChange={(ev) => setMotivo(ev.target.value)}
+        placeholder="Motivo (ex: cliente cancelou, reunião remarcada...)"
+        className="h-7 text-xs"
+      />
+      <div className="flex items-center gap-2">
+        <Button size="sm" className="h-7 text-xs" onClick={() => onConfirm(novoInicio, novoFim, motivo)}>Confirmar remarcação</Button>
+        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </div>
+  )
+}
+
 function CronogramaTab() {
-  const [cronograma, setCronograma] = useState<IndicadorCronograma[]>(() =>
-    cronogramaIndicadores.map(ind => ({ ...ind, etapas: ind.etapas.map(e => ({ ...e })) }))
+  const { toast } = useToast()
+  const [fases, setFases] = useState<Fase[]>(() =>
+    fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: a.adendos.map(ad => ({ ...ad })) })) }))
   )
   const [reunioesState, setReunioesState] = useState<Reuniao[]>(() => reunioes.map(r => ({ ...r })))
-  const [editEtapa, setEditEtapa] = useState<string | null>(null)
+  const [editFase, setEditFase] = useState<string | null>(null)
+  const [editAtividade, setEditAtividade] = useState<string | null>(null)
+  const [remarcando, setRemarcando] = useState<string | null>(null)
+  const [excluindo, setExcluindo] = useState<{ faseId: string; atividadeId: string } | null>(null)
   const [editReuniao, setEditReuniao] = useState<number | null>(null)
 
-  const toggleEtapa = (i: number, ei: number) => {
-    setCronograma(prev => prev.map((ind, idx) => idx !== i ? ind : {
-      ...ind,
-      etapas: ind.etapas.map((e, eidx) => eidx !== ei ? e : {
-        ...e,
-        concluido: !e.concluido,
-        data: !e.concluido ? new Date().toLocaleDateString("pt-BR") : null,
+  const novoId = () => Math.random().toString(36).slice(2, 9)
+
+  const addFase = () => {
+    const id = novoId()
+    setFases(prev => [...prev, { id, nome: `Nova fase ${prev.length + 1}`, atividades: [] }])
+    setEditFase(id)
+  }
+
+  const renameFase = (faseId: string, nome: string) => {
+    setFases(prev => prev.map(f => f.id !== faseId ? f : { ...f, nome }))
+  }
+
+  const removeFase = (faseId: string) => {
+    setFases(prev => prev.filter(f => f.id !== faseId))
+    toast({ title: "Fase removida", variant: "info" })
+  }
+
+  const addAtividade = (faseId: string) => {
+    const id = novoId()
+    setFases(prev => prev.map(f => f.id !== faseId ? f : {
+      ...f,
+      atividades: [...f.atividades, { id, nome: "Nova atividade", inicio: "", fim: "", concluida: false, adendos: [] }],
+    }))
+    setEditAtividade(id)
+  }
+
+  const updateAtividade = (faseId: string, atividadeId: string, patch: Partial<Atividade>) => {
+    setFases(prev => prev.map(f => f.id !== faseId ? f : {
+      ...f,
+      atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, ...patch }),
+    }))
+  }
+
+  const toggleConcluida = (faseId: string, atividadeId: string) => {
+    setFases(prev => prev.map(f => f.id !== faseId ? f : {
+      ...f,
+      atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, concluida: !a.concluida }),
+    }))
+  }
+
+  const removeAtividade = (faseId: string, atividadeId: string) => {
+    setFases(prev => prev.map(f => f.id !== faseId ? f : {
+      ...f,
+      atividades: f.atividades.filter(a => a.id !== atividadeId),
+    }))
+    setExcluindo(null)
+    setEditAtividade(null)
+  }
+
+  // Remarcar: preserva o período previsto anterior como adendo e aplica as novas datas
+  const confirmarRemarcacao = (faseId: string, atividadeId: string, novoInicio: string, novoFim: string, motivo: string) => {
+    setFases(prev => prev.map(f => f.id !== faseId ? f : {
+      ...f,
+      atividades: f.atividades.map(a => a.id !== atividadeId ? a : {
+        ...a,
+        adendos: [...a.adendos, { inicio: a.inicio, fim: a.fim, motivo: motivo || "Remarcado", data: new Date().toLocaleDateString("pt-BR") }],
+        inicio: novoInicio,
+        fim: novoFim,
+        comentario: motivo || a.comentario,
       }),
     }))
-  }
-
-  const updateEtapa = (i: number, ei: number, patch: Partial<Etapa>) => {
-    setCronograma(prev => prev.map((ind, idx) => idx !== i ? ind : {
-      ...ind,
-      etapas: ind.etapas.map((e, eidx) => eidx !== ei ? e : { ...e, ...patch }),
-    }))
-  }
-
-  const removeEtapa = (i: number, ei: number) => {
-    setCronograma(prev => prev.map((ind, idx) => idx !== i ? ind : {
-      ...ind,
-      etapas: ind.etapas.filter((_, eidx) => eidx !== ei),
-    }))
-    setEditEtapa(null)
-  }
-
-  const addEtapa = (i: number) => {
-    const novoIndex = cronograma[i].etapas.length
-    setCronograma(prev => prev.map((ind, idx) => idx !== i ? ind : {
-      ...ind,
-      etapas: [...ind.etapas, { etapa: "Nova atividade", tipo: "assessment", responsavel: "—", concluido: false, data: null }],
-    }))
-    setEditEtapa(`${i}-${novoIndex}`)
+    setRemarcando(null)
+    toast({ title: "Atividade remarcada", description: "O período previsto anterior foi mantido como adendo.", variant: "info" })
   }
 
   const updateReuniao = (i: number, patch: Partial<Reuniao>) => {
@@ -2033,124 +2111,229 @@ function CronogramaTab() {
 
   return (
     <div className="p-5 space-y-4">
-      {/* Checklist por indicador */}
+      {/* Fases e atividades */}
       <Card className="overflow-hidden">
-        <div className="px-5 py-3 border-b border-border">
-          <p className="text-sm font-semibold">Cronograma do Projeto</p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">Etapas de assessment, visita e avaliação por indicador — clique no círculo para concluir</p>
+        <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+          <div>
+            <p className="text-sm font-semibold">Cronograma do Projeto</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Fases e atividades previstas — clique no círculo para concluir</p>
+          </div>
+          <button
+            onClick={addFase}
+            className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline shrink-0"
+          >
+            <Plus size={11} /> Nova fase
+          </button>
         </div>
-        <div className="divide-y divide-border">
-          {cronograma.map((ind, i) => {
-            const concluidas = ind.etapas.filter(e => e.concluido).length
-            return (
-              <div key={i} className="px-5 py-4">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-semibold">{ind.indicador}</p>
-                  <div className="flex items-center gap-3">
-                    <span className="text-[11px] text-muted-foreground">{concluidas}/{ind.etapas.length} etapas concluídas</span>
-                    <button
-                      onClick={() => addEtapa(i)}
-                      className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline"
-                    >
-                      <Plus size={11} /> Atividade
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  {ind.etapas.map((e, ei) => {
-                    const key = `${i}-${ei}`
-                    const editing = editEtapa === key
-                    const Icon = TIPO_ETAPA_ICON[e.tipo]
-                    return (
-                      <div
-                        key={ei}
-                        className={`-mx-2 px-2 py-1.5 rounded-lg transition-colors ${editing ? "bg-[#FAFAFA]" : "hover:bg-[#FAFAFA]"}`}
+
+        {fases.length === 0 ? (
+          <div className="px-5 py-8 text-center">
+            <p className="text-xs text-muted-foreground">Nenhuma fase cadastrada. Clique em &quot;Nova fase&quot; para começar a montar o cronograma.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {fases.map((fase) => {
+              const concluidas = fase.atividades.filter(a => a.concluida).length
+              const editingFase = editFase === fase.id
+              return (
+                <div key={fase.id} className="px-5 py-4">
+                  <div className="flex items-center justify-between mb-3 gap-2">
+                    {editingFase ? (
+                      <Input
+                        defaultValue={fase.nome}
+                        className="h-7 text-xs font-semibold flex-1 max-w-xs"
+                        autoFocus
+                        onBlur={(ev) => { renameFase(fase.id, ev.target.value || fase.nome); setEditFase(null) }}
+                      />
+                    ) : (
+                      <p className="text-xs font-semibold">{fase.nome}</p>
+                    )}
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-[11px] text-muted-foreground whitespace-nowrap">{concluidas}/{fase.atividades.length} concluídas</span>
+                      <button
+                        onClick={() => addAtividade(fase.id)}
+                        className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline"
                       >
-                        <div className="flex items-center gap-3">
-                          <button onClick={() => toggleEtapa(i, ei)} className="shrink-0">
-                            {e.concluido ? (
-                              <CheckCircle2 size={15} className="text-[#639922]" />
-                            ) : (
-                              <Circle size={15} className="text-border" />
-                            )}
+                        <Plus size={11} /> Atividade
+                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            onClick={() => setEditFase(editingFase ? null : fase.id)}
+                            className={`p-1 rounded ${editingFase ? "bg-[#EEEDFE] text-[#534AB7]" : "text-neutral-400 hover:bg-[#EEEDFE] hover:text-[#534AB7]"}`}
+                          >
+                            <Pencil size={12} />
                           </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{editingFase ? "Concluir edição" : "Renomear fase"}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            onClick={() => removeFase(fase.id)}
+                            className="p-1 rounded text-neutral-400 hover:bg-danger-bg hover:text-danger"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Excluir fase</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </div>
 
-                          {editing ? (
-                            <>
-                              <Input
-                                defaultValue={e.etapa}
-                                className="h-7 text-xs flex-1"
-                                onBlur={(ev) => updateEtapa(i, ei, { etapa: ev.target.value })}
-                              />
-                              <Select
-                                defaultValue={e.tipo}
-                                onValueChange={(v) => updateEtapa(i, ei, { tipo: v as EtapaTipo })}
-                              >
-                                <SelectTrigger className="w-36" size="sm">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {Object.entries(TIPO_ETAPA_LABEL).map(([k, l]) => (
-                                    <SelectItem key={k} value={k}>{l}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              <Input
-                                defaultValue={e.responsavel}
-                                className="h-7 text-xs w-44"
-                                onBlur={(ev) => updateEtapa(i, ei, { responsavel: ev.target.value })}
-                              />
-                            </>
-                          ) : (
-                            <>
-                              <span className={`text-xs flex-1 ${e.concluido ? "text-foreground" : "text-muted-foreground"}`}>{e.etapa}</span>
-                              <Badge variant="gray" className="text-[9px] shrink-0">
-                                <Icon size={9} /> {TIPO_ETAPA_LABEL[e.tipo]}
-                              </Badge>
-                              <span className="text-[11px] text-muted-foreground hidden sm:block max-w-[12rem] truncate">{e.responsavel}</span>
-                            </>
-                          )}
-
-                          {e.concluido ? (
-                            <span className="text-[11px] text-muted-foreground shrink-0 flex items-center gap-1">
-                              <CalendarDays size={11} /> {e.data}
-                            </span>
-                          ) : (
-                            <Badge variant="gray" className="text-[10px] shrink-0">Pendente</Badge>
-                          )}
-
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                onClick={() => setEditEtapa(editing ? null : key)}
-                                className={`p-1 rounded shrink-0 ${editing ? "bg-[#EEEDFE] text-[#534AB7]" : "text-neutral-400 hover:bg-[#EEEDFE] hover:text-[#534AB7]"}`}
-                              >
-                                <Pencil size={12} />
+                  {fase.atividades.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground pl-1">Nenhuma atividade nesta fase ainda.</p>
+                  ) : (
+                    <div className="space-y-1">
+                      {fase.atividades.map((a) => {
+                        const editing = editAtividade === a.id
+                        const remarcandoEsta = remarcando === a.id
+                        return (
+                          <div
+                            key={a.id}
+                            className={`-mx-2 px-2 py-1.5 rounded-lg transition-colors ${editing || remarcandoEsta ? "bg-[#FAFAFA]" : "hover:bg-[#FAFAFA]"}`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <button onClick={() => toggleConcluida(fase.id, a.id)} className="shrink-0">
+                                {a.concluida ? (
+                                  <CheckCircle2 size={15} className="text-[#639922]" />
+                                ) : (
+                                  <Circle size={15} className="text-border" />
+                                )}
                               </button>
-                            </TooltipTrigger>
-                            <TooltipContent>{editing ? "Concluir edição" : "Editar atividade"}</TooltipContent>
-                          </Tooltip>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                onClick={() => removeEtapa(i, ei)}
-                                className="p-1 rounded shrink-0 text-neutral-400 hover:bg-danger-bg hover:text-danger"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent>Excluir atividade</TooltipContent>
-                          </Tooltip>
-                        </div>
-                      </div>
-                    )
-                  })}
+
+                              {editing ? (
+                                <Input
+                                  defaultValue={a.nome}
+                                  className="h-7 text-xs flex-1"
+                                  autoFocus
+                                  onBlur={(ev) => updateAtividade(fase.id, a.id, { nome: ev.target.value || a.nome })}
+                                />
+                              ) : (
+                                <span className={`text-xs flex-1 ${a.concluida ? "text-foreground" : "text-muted-foreground"}`}>{a.nome}</span>
+                              )}
+
+                              {editing ? (
+                                <>
+                                  <Input
+                                    defaultValue={a.inicio}
+                                    placeholder="Início (dd/mm/aaaa)"
+                                    className="h-7 text-xs w-32"
+                                    onBlur={(ev) => updateAtividade(fase.id, a.id, { inicio: ev.target.value })}
+                                  />
+                                  <Input
+                                    defaultValue={a.fim}
+                                    placeholder="Fim (dd/mm/aaaa)"
+                                    className="h-7 text-xs w-32"
+                                    onBlur={(ev) => updateAtividade(fase.id, a.id, { fim: ev.target.value })}
+                                  />
+                                </>
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground shrink-0 flex items-center gap-1 whitespace-nowrap">
+                                  <CalendarDays size={11} /> {a.inicio || "—"} – {a.fim || "—"}
+                                </span>
+                              )}
+
+                              {a.concluida && <Badge variant="green" className="text-[10px] shrink-0">Concluída</Badge>}
+
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <button
+                                    onClick={() => setEditAtividade(editing ? null : a.id)}
+                                    className={`p-1 rounded shrink-0 ${editing ? "bg-[#EEEDFE] text-[#534AB7]" : "text-neutral-400 hover:bg-[#EEEDFE] hover:text-[#534AB7]"}`}
+                                  >
+                                    <Pencil size={12} />
+                                  </button>
+                                </TooltipTrigger>
+                                <TooltipContent>{editing ? "Concluir edição" : "Editar atividade"}</TooltipContent>
+                              </Tooltip>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <button
+                                    onClick={() => setRemarcando(remarcandoEsta ? null : a.id)}
+                                    className={`p-1 rounded shrink-0 ${remarcandoEsta ? "bg-amber-100 text-amber-700" : "text-neutral-400 hover:bg-amber-100 hover:text-amber-700"}`}
+                                  >
+                                    <Clock size={12} />
+                                  </button>
+                                </TooltipTrigger>
+                                <TooltipContent>Remarcar / cancelar</TooltipContent>
+                              </Tooltip>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <button
+                                    onClick={() => setExcluindo({ faseId: fase.id, atividadeId: a.id })}
+                                    className="p-1 rounded shrink-0 text-neutral-400 hover:bg-danger-bg hover:text-danger"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </TooltipTrigger>
+                                <TooltipContent>Excluir atividade</TooltipContent>
+                              </Tooltip>
+                            </div>
+
+                            {editing && (
+                              <div className="pl-7 pt-2">
+                                <label className="text-[10px] text-muted-foreground flex items-center gap-1 mb-1">
+                                  <MessageSquare size={10} /> Comentário (ex: cliente cancelou, reunião remarcada)
+                                </label>
+                                <textarea
+                                  defaultValue={a.comentario ?? ""}
+                                  placeholder="Adicionar comentário..."
+                                  className="w-full text-xs rounded-lg border border-border bg-card px-3 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
+                                  rows={2}
+                                  onBlur={(ev) => updateAtividade(fase.id, a.id, { comentario: ev.target.value || undefined })}
+                                />
+                              </div>
+                            )}
+                            {!editing && a.comentario && (
+                              <div className="pl-7 pt-1.5 flex items-start gap-1.5">
+                                <MessageSquare size={11} className="text-muted-foreground shrink-0 mt-0.5" />
+                                <p className="text-[11px] text-muted-foreground leading-relaxed">{a.comentario}</p>
+                              </div>
+                            )}
+
+                            {remarcandoEsta && (
+                              <RemarcarForm
+                                inicio={a.inicio}
+                                fim={a.fim}
+                                onCancel={() => setRemarcando(null)}
+                                onConfirm={(novoInicio, novoFim, motivo) => confirmarRemarcacao(fase.id, a.id, novoInicio, novoFim, motivo)}
+                              />
+                            )}
+
+                            {a.adendos.length > 0 && (
+                              <div className="pl-7 pt-1.5 space-y-1">
+                                {a.adendos.map((ad, ai) => (
+                                  <div key={ai} className="flex items-center gap-1.5 text-[10px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1 w-fit">
+                                    <Clock size={10} />
+                                    <span>
+                                      Adendo — previsto inicialmente: {ad.inicio || "—"} – {ad.fim || "—"}{ad.motivo ? ` · ${ad.motivo}` : ""}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
       </Card>
+
+      <ConfirmDialog
+        open={!!excluindo}
+        onOpenChange={(v) => !v && setExcluindo(null)}
+        title="Excluir atividade?"
+        description="Essa ação não pode ser desfeita."
+        confirmLabel="Excluir"
+        variant="destructive"
+        onConfirm={() => excluindo && removeAtividade(excluindo.faseId, excluindo.atividadeId)}
+      />
 
       {/* Reuniões e visitas */}
       <Card className="overflow-hidden">

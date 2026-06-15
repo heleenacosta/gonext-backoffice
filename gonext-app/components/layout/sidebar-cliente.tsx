@@ -1,0 +1,58 @@
+"use client"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { LayoutDashboard, Briefcase, LogOut } from "lucide-react"
+import { cn } from "@/lib/utils"
+
+const navItems = [
+  { icon: LayoutDashboard, label: "Dashboard", href: "/cliente/dashboard", section: "dashboard" },
+  { icon: Briefcase,       label: "Projetos",  href: "/cliente/projetos",  section: "projetos"  },
+]
+
+export function SidebarCliente() {
+  const pathname = usePathname()
+
+  return (
+    <aside className="w-52 h-screen bg-white border-r border-border flex flex-col py-4 shrink-0">
+
+      {/* Logo */}
+      <div className="flex items-center gap-2.5 px-5 mb-6">
+        <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-[#003D66]">
+          <span className="text-white text-[11px] font-bold">GN</span>
+        </div>
+        <span className="text-[#003D66] text-sm font-bold tracking-tight">GoNext On</span>
+      </div>
+
+      {/* Nav items */}
+      <nav className="flex flex-col gap-0.5 px-3 flex-1">
+        {navItems.map((item) => {
+          const Icon = item.icon
+          const isActive = pathname.startsWith("/cliente/" + item.section)
+          return (
+            <Link
+              key={item.section}
+              href={item.href}
+              className={cn(
+                "flex items-center gap-2.5 px-3 h-9 rounded-lg text-sm transition-all duration-150",
+                isActive
+                  ? "border-l-[3px] border-[#003D66] bg-[#003D66]/5 text-[#003D66] font-semibold pl-[9px]"
+                  : "text-muted-foreground hover:text-[#003D66] hover:bg-[#003D66]/5"
+              )}
+            >
+              <Icon size={15} className="shrink-0" />
+              {item.label}
+            </Link>
+          )
+        })}
+      </nav>
+
+      {/* Sair at bottom */}
+      <div className="px-3 pt-3 border-t border-border mt-2">
+        <button className="flex items-center gap-2.5 w-full px-3 h-9 rounded-lg text-sm text-muted-foreground hover:text-danger hover:bg-danger-bg transition-all duration-150">
+          <LogOut size={15} className="shrink-0" />
+          Sair
+        </button>
+      </div>
+    </aside>
+  )
+}
