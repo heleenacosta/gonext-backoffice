@@ -5,103 +5,473 @@ import { Topbar } from "@/components/layout/topbar"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { GaugeChart } from "@/components/charts/gauge-chart"
-import { UnidadesMap } from "@/components/maps/unidades-map"
-import { nivelFromScore, type Unidade } from "@/lib/governanca"
+import { GanttChart } from "@/components/charts/gantt-chart"
+import { AtividadePanel } from "@/components/cronograma/atividade-panel"
+import { NotificationBell, type Notificacao } from "@/components/notifications/notification-bell"
+import { nivelFromScore } from "@/lib/governanca"
 import {
-  Briefcase, FileText, FolderOpen, ArrowUpRight, ClipboardList, ChevronRight,
+  ArrowUpRight, ChevronRight,
+  Calendar, CalendarDays, Users, BookOpen, Clock, TrendingUp, CalendarClock,
+  Mic, FileText, ExternalLink, Sparkles, GraduationCap, Video,
+  MapPin, AlertCircle, Activity,
 } from "lucide-react"
+import {
+  GANTT_CRONOGRAMA, MESES, ANO_BOUNDARIES, HOJE_IDX, HISTORICO_ATIVIDADES,
+} from "@/lib/cronograma-cliente"
 
-// ── Dados do cliente (Plantar Agro) ──────────────────────────────
-const unidades: Unidade[] = [
-  { uf: "MT", nome: "Plantar Agro — Matriz (MT)",  score: 72 },
-  { uf: "BA", nome: "Plantar Agro — Filial Bahia", score: 58 },
-  { uf: "GO", nome: "Plantar Agro — Filial Goiás", score: 45 },
-  { uf: "MG", nome: "Plantar Agro — Filial MG",    score: 81 },
-  { uf: "SP", nome: "Plantar Agro — Filial SP",    score: 64 },
+// ── Dados: Governança ──────────────────────────────────────────────
+const nivelGeral = 64
+
+// ── Dados: Notificações ────────────────────────────────────────────
+const notificacoes: Notificacao[] = [
+  {
+    id: 1, tipo: "formulario",
+    titulo: "Formulário pendente",
+    desc: "Diagnóstico de Governança — Responda o formulário de entrevistas até 20/06",
+    href: "/cliente/projetos/1", naoLida: true, quando: "Hoje, 09:14",
+  },
+  {
+    id: 2, tipo: "documento",
+    titulo: "Novo documento disponível",
+    desc: "Relatório Parcial — Maturidade ESG foi publicado no seu projeto",
+    href: "/cliente/projetos/3", naoLida: true, quando: "Ontem, 16:42",
+  },
+  {
+    id: 3, tipo: "atualizacao",
+    titulo: "Reunião remarcada",
+    desc: "A reunião de alinhamento foi remarcada para 25/06/2026 às 14h",
+    href: "/cliente/projetos/1", naoLida: false, quando: "15/06/2026",
+  },
 ]
 
-const nivelGeral = Math.round(unidades.reduce((s, u) => s + u.score, 0) / unidades.length)
+// ── Dados: Agenda & Família ────────────────────────────────────────
 
-const projetosRecentes = [
-  { id: 1, nome: "Diagnóstico de Governança", status: "Em andamento", progresso: 65, prazo: "10/07/2026" },
-  { id: 2, nome: "Avaliação de Compliance",   status: "Aguardando você", progresso: 40, prazo: "20/06/2026" },
-  { id: 3, nome: "Maturidade ESG",            status: "Concluído", progresso: 100, prazo: "—" },
+const proximaReuniao = {
+  titulo: "Conselho de Família",
+  tipo: "Reunião Ordinária",
+  data: "25/06/2026",
+  hora: "14h00",
+  local: "Sede — São Paulo",
+  diasRestantes: 8,
+  confirmados: 5,
+  total: 7,
+}
+
+const pendencias = [
+  { texto: "Protocolo Familiar v3 aguarda sua revisão e assinatura", contexto: "Projeto Governança", status: "Pendente", href: "/cliente/projetos/1" },
+  { texto: "Formulário de Diagnóstico com prazo se aproximando", contexto: "Vence em 20/06/2026", status: "Urgente", href: "/cliente/projetos/1" },
+  { texto: "Ata da reunião de maio aguarda sua aprovação", contexto: "Conselho de Família", status: "Em revisão", href: "/cliente/familia/reunioes" },
 ]
 
-const statusVariant = (s: string): "green" | "amber" | "default" =>
-  s === "Concluído" ? "green" : s === "Aguardando você" ? "amber" : "default"
+const pdiCompetencias = [
+  { nome: "Gestão de Conflitos Familiares", progresso: 72 },
+  { nome: "Liderança em Governança Corporativa", progresso: 85 },
+  { nome: "ESG e Sustentabilidade Empresarial", progresso: 40 },
+  { nome: "Planejamento Sucessório Avançado", progresso: 0 },
+]
 
+const pdiProgresso = Math.round(pdiCompetencias.reduce((s, c) => s + c.progresso, 0) / pdiCompetencias.length)
+
+const atividadeRecente = [
+  { initials: "PA", autor: "Dra. Patricia Alvarez", acao: "publicou a Ata da RO de Maio", quando: "há 2 dias" },
+  { initials: "LF", autor: "Profa. Lucia Ferreira", acao: "atualizou o cronograma do Comitê ESG", quando: "há 4 dias" },
+  { initials: "CM", autor: "Carlos Mendes", acao: "comentou na Política de Dividendos", quando: "há 5 dias" },
+]
+
+// ── Dados: Recursos para Evoluir ───────────────────────────────────
+type RecursoTipo = "podcast" | "artigo" | "livro" | "webinar"
+
+interface Recurso {
+  tipo: RecursoTipo
+  titulo: string
+  desc: string
+  meta: string
+  href: string
+}
+
+const RECURSOS: Recurso[] = [
+  {
+    tipo: "podcast",
+    titulo: "Governança familiar: estruturando o conselho nas próximas gerações",
+    desc: "Eduardo Lima e convidados discutem modelos de conselho em empresas do agronegócio.",
+    meta: "42 min",
+    href: "#podcast-1",
+  },
+  {
+    tipo: "artigo",
+    titulo: "Os 5 pilares do protocolo societário que empresas familiares negligenciam",
+    desc: "Análise com dados de 200+ empresas familiares brasileiras. Publicado pela GoNext.",
+    meta: "8 min leitura",
+    href: "#artigo-1",
+  },
+  {
+    tipo: "livro",
+    titulo: "A empresa familiar sustentável — governança, sucessão e longevidade",
+    desc: "Indicado pela equipe GoNext. Base teórica de referência para o Protocolo Familiar.",
+    meta: "Recomendado GoNext",
+    href: "#livro-1",
+  },
+  {
+    tipo: "webinar",
+    titulo: "Como implementar um sistema de alçadas eficiente em empresas do agro",
+    desc: "Gravação completa do webinar com Q&A. Acesso exclusivo para clientes GoNext.",
+    meta: "1h 12min",
+    href: "#webinar-1",
+  },
+]
+
+const TIPO_RECURSO = {
+  podcast: {
+    label: "Podcast",
+    icon: Mic,
+    bg: "bg-amber-50",
+    text: "text-amber-700",
+    border: "border-amber-200",
+    cta: "Ouvir",
+  },
+  artigo: {
+    label: "Artigo",
+    icon: FileText,
+    bg: "bg-[#E6F1FB]",
+    text: "text-[#185FA5]",
+    border: "border-[#b5d4f4]",
+    cta: "Ler",
+  },
+  livro: {
+    label: "Livro",
+    icon: BookOpen,
+    bg: "bg-[#EEEDFE]",
+    text: "text-[#534AB7]",
+    border: "border-[#AFA9EC]",
+    cta: "Ver",
+  },
+  webinar: {
+    label: "Webinar",
+    icon: Video,
+    bg: "bg-green-50",
+    text: "text-green-700",
+    border: "border-green-200",
+    cta: "Assistir",
+  },
+}
+
+function RecursosSection({ nivelAtual, proxNivel }: { nivelAtual: string; proxNivel: string }) {
+  return (
+    <Card className="overflow-hidden">
+      {/* Header */}
+      <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#EEEDFE] flex items-center justify-center shrink-0">
+            <Sparkles size={14} className="text-[#534AB7]" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold">Recursos para evoluir</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Selecionados pela GoNext para sua etapa — de {nivelAtual} para {proxNivel}
+            </p>
+          </div>
+        </div>
+        <a
+          href="#"
+          className="flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+        >
+          <GraduationCap size={13} />
+          Ver biblioteca completa
+        </a>
+      </div>
+
+      {/* Progress strip */}
+      <div className="px-5 py-3 border-b border-border bg-muted/10 flex items-center gap-3">
+        <span className="text-[11px] font-semibold text-[#003D66]">{nivelAtual}</span>
+        <div className="flex-1 relative h-1.5 rounded-full bg-secondary overflow-hidden">
+          <div
+            className="absolute left-0 top-0 h-full rounded-full"
+            style={{ width: "64%", background: "linear-gradient(90deg, #534AB7 0%, #003D66 100%)" }}
+          />
+        </div>
+        <span className="text-[11px] font-semibold text-primary">{proxNivel} → 80%+</span>
+      </div>
+
+      {/* Cards — 2×2 */}
+      <div className="p-4 grid grid-cols-2 gap-3">
+        {RECURSOS.map((r) => {
+          const cfg = TIPO_RECURSO[r.tipo]
+          const Icon = cfg.icon
+          return (
+            <div
+              key={r.href}
+              className="flex flex-col gap-2.5 rounded-xl border border-border p-4 hover:border-border/80 hover:shadow-sm transition-all bg-card group"
+            >
+              {/* Chip */}
+              <span className={`inline-flex items-center gap-1.5 self-start text-[10px] font-semibold px-2 py-1 rounded-full border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
+                <Icon size={11} />
+                {cfg.label}
+              </span>
+
+              {/* Title + desc */}
+              <div className="flex-1 min-h-0">
+                <p className="text-[12px] font-semibold leading-snug line-clamp-3 mb-1">
+                  {r.titulo}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+                  {r.desc}
+                </p>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-between pt-1">
+                <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <Clock size={10} />
+                  {r.meta}
+                </span>
+                <a
+                  href={r.href}
+                  className={`flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors ${cfg.bg} ${cfg.text} ${cfg.border} hover:opacity-80`}
+                >
+                  {cfg.cta}
+                  <ExternalLink size={10} className="opacity-60" />
+                </a>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+// ── Page ───────────────────────────────────────────────────────────
 export default function ClienteDashboardPage() {
-  const [selected, setSelected] = useState<Unidade | null>(null)
   const nivel = nivelFromScore(nivelGeral)
+
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
+  const handleRowClick = (rowId: string) => setSelectedRowId((prev) => prev === rowId ? null : rowId)
+  const atividadeSelecionada = selectedRowId
+    ? HISTORICO_ATIVIDADES.find((a) => a.id === selectedRowId) ?? null
+    : null
 
   return (
     <>
-      <Topbar title="Dashboard" userName="Carlos Souza" userRole="Plantar Agro" userInitials="CS" />
+      <Topbar
+        title="Dashboard"
+        userName="Carlos Souza"
+        userRole="Plantar Agro"
+        userInitials="CS"
+        actions={<NotificationBell notificacoes={notificacoes} />}
+      />
 
       <div className="flex-1 overflow-y-auto">
 
-        {/* ── Welcome banner ─────────────────────────────────── */}
-        <div className="mx-5 mt-5 rounded-xl overflow-hidden" style={{ background: "linear-gradient(135deg, #003D66 0%, #005C99 60%, #0077C2 100%)" }}>
-          <div className="px-7 py-6">
-            <h2 className="text-xl font-bold text-white mb-1">Olá, Carlos</h2>
-            <p className="text-sm text-white/70">Aqui está o panorama do diagnóstico de governança da Plantar Agro.</p>
+        {/* ── Welcome banner ────────────────────────────────────── */}
+        <div
+          className="mx-5 mt-5 rounded-xl overflow-hidden"
+          style={{ background: "linear-gradient(135deg, #003D66 0%, #1a1a7e 60%, #2C2B7A 100%)" }}
+        >
+          <div className="px-7 py-6 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-white mb-1">Olá, Carlos</h2>
+              <p className="text-sm text-white/70">
+                Governança corporativa e familiar — tudo em um lugar.
+              </p>
+            </div>
+            <div className="hidden sm:flex items-center gap-6 text-white/80">
+              <div className="text-center">
+                <p className="text-2xl font-bold text-white">{nivelGeral}%</p>
+                <p className="text-[11px] text-white/60">Nível Governança</p>
+              </div>
+              <div className="h-8 w-px bg-white/20" />
+              <div className="text-center">
+                <p className="text-2xl font-bold text-white">12</p>
+                <p className="text-[11px] text-white/60">Membros Família</p>
+              </div>
+              <div className="h-8 w-px bg-white/20" />
+              <div className="text-center">
+                <p className="text-2xl font-bold text-white">{proximaReuniao.diasRestantes}d</p>
+                <p className="text-[11px] text-white/60">Dias p/ Reunião</p>
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="p-5 space-y-5">
 
-          {/* ── Highlights ─────────────────────────────────────── */}
-          <div className="grid grid-cols-3 gap-3">
-            <Link href="/cliente/projetos">
-              <Card className="p-5 hover:border-[#CECBF6] hover:shadow-sm transition-all cursor-pointer group">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#EEEDFE] flex items-center justify-center">
-                    <Briefcase size={18} className="text-[#534AB7]" />
-                  </div>
-                  <ArrowUpRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <p className="text-4xl font-bold text-foreground leading-none mb-2">{projetosRecentes.length}</p>
-                <p className="text-sm font-medium text-foreground mb-1">Projetos em Andamento</p>
-                <p className="text-[11px] text-muted-foreground">Acompanhe o progresso de cada projeto</p>
-              </Card>
-            </Link>
+          {/* ── Agenda, Atenção & PDI ──────────────────────────── */}
+          <div className="grid grid-cols-3 gap-5">
 
-            <Link href="/cliente/projetos">
-              <Card className="p-5 border-amber-200 hover:border-amber-300 hover:shadow-sm transition-all cursor-pointer group">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
-                    <ClipboardList size={18} className="text-amber-600" />
-                  </div>
-                  <Badge variant="amber">Pendente</Badge>
+            {/* Próxima Reunião */}
+            <Card className="h-full border-primary/15 flex flex-col overflow-hidden">
+              {/* Header */}
+              <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b border-primary/8">
+                <div className="flex items-center gap-1.5">
+                  <CalendarDays size={13} className="text-primary" />
+                  <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-primary/70">Próxima reunião</span>
                 </div>
-                <p className="text-4xl font-bold text-foreground leading-none mb-2">1</p>
-                <p className="text-sm font-medium text-foreground mb-1">Formulários Pendentes</p>
-                <p className="text-[11px] text-amber-700 font-medium">Aguardando sua resposta</p>
-              </Card>
-            </Link>
+                <div className="flex items-center gap-1 bg-primary/8 px-2.5 py-1 rounded-full">
+                  <Clock size={10} className="text-primary" />
+                  <span className="text-[11px] font-bold text-primary">{proximaReuniao.diasRestantes} dias</span>
+                </div>
+              </div>
 
-            <Link href="/cliente/projetos">
-              <Card className="p-5 hover:border-[#CECBF6] hover:shadow-sm transition-all cursor-pointer group">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#E6F1FB] flex items-center justify-center">
-                    <FolderOpen size={18} className="text-[#185FA5]" />
-                  </div>
-                  <ArrowUpRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+              {/* Body */}
+              <div className="p-5 flex-1 flex flex-col gap-4">
+                {/* Título + tipo */}
+                <div>
+                  <p className="text-base font-semibold leading-snug">{proximaReuniao.titulo}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{proximaReuniao.tipo}</p>
                 </div>
-                <p className="text-4xl font-bold text-foreground leading-none mb-2">4</p>
-                <p className="text-sm font-medium text-foreground mb-1">Documentos Disponíveis</p>
-                <p className="text-[11px] text-muted-foreground">Relatórios, contratos e atas</p>
+
+                {/* Data em destaque */}
+                <div className="flex items-stretch gap-3">
+                  <div className="flex flex-col items-center justify-center rounded-xl bg-primary/8 px-4 py-2.5 min-w-[56px]">
+                    <span className="text-2xl font-bold text-primary leading-none tabular-nums">25</span>
+                    <span className="text-[10px] font-bold text-primary/60 uppercase tracking-wider mt-0.5">Jun</span>
+                  </div>
+                  <div className="flex flex-col justify-center gap-1.5">
+                    <div className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
+                      <Clock size={11} className="text-primary/50 shrink-0" />
+                      {proximaReuniao.hora}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <MapPin size={11} className="text-muted-foreground/50 shrink-0" />
+                      {proximaReuniao.local}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <Users size={11} className="text-muted-foreground/50 shrink-0" />
+                      <span>
+                        <span className="font-semibold text-foreground">{proximaReuniao.confirmados}</span>
+                        /{proximaReuniao.total} confirmados
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer: Adicionar ao calendário */}
+              <div className="px-5 py-3 border-t border-border/60 flex items-center gap-2">
+                <span className="text-[10px] text-muted-foreground mr-auto">Adicionar ao calendário</span>
+                <a
+                  href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(proximaReuniao.titulo)}&dates=20260625T140000/20260625T160000&location=${encodeURIComponent(proximaReuniao.local)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-border hover:bg-accent/50 transition-colors text-foreground/80"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M6 2v2M18 2v2M3 8h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    <path d="M12 12l2.5 2.5L18 11" stroke="#4285F4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                  Google
+                </a>
+                <a
+                  href={`https://outlook.live.com/calendar/0/action/compose?subject=${encodeURIComponent(proximaReuniao.titulo)}&startdt=2026-06-25T14:00:00&enddt=2026-06-25T16:00:00&location=${encodeURIComponent(proximaReuniao.local)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-border hover:bg-accent/50 transition-colors text-foreground/80"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" strokeWidth="2"/>
+                    <path d="M8 4v16M2 10h6" stroke="#0078D4" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                  Outlook
+                </a>
+              </div>
+            </Card>
+
+            {/* Requer Atenção */}
+            <Card className="p-5 h-full flex flex-col">
+              <div className="flex items-center gap-1.5 mb-4">
+                <AlertCircle size={13} className="text-amber-600" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-amber-600/80">Requer atenção</span>
+              </div>
+              <div className="flex-1 space-y-2.5">
+                {pendencias.map((p, i) => {
+                  const isUrgente = p.status === "Urgente"
+                  const isPendente = p.status === "Pendente"
+                  return (
+                    <Link
+                      key={i}
+                      href={p.href}
+                      className={`group flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 cursor-pointer
+                        transition-all duration-150 ease-out
+                        hover:translate-x-0.5 hover:shadow-sm
+                        ${isUrgente
+                          ? "border-red-200 bg-red-50 hover:border-red-300 hover:bg-red-100/70"
+                          : isPendente
+                          ? "border-amber-200 bg-amber-50 hover:border-amber-300 hover:bg-amber-100/70"
+                          : "border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40"
+                        }`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] font-medium leading-snug mb-1">{p.texto}</p>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-muted-foreground">{p.contexto}</span>
+                          <span className={`text-[10px] font-semibold ${
+                            isUrgente ? "text-red-600" : isPendente ? "text-amber-700" : "text-muted-foreground"
+                          }`}>
+                            {p.status}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight
+                        size={14}
+                        className={`shrink-0 mt-0.5 transition-all duration-150 ease-out
+                          translate-x-0 opacity-30 group-hover:translate-x-1 group-hover:opacity-80
+                          ${isUrgente ? "text-red-500" : isPendente ? "text-amber-600" : "text-muted-foreground"}`}
+                      />
+                    </Link>
+                  )
+                })}
+              </div>
+            </Card>
+
+            {/* PDI em Destaque */}
+            <Link href="/cliente/familia/pdi">
+              <Card className="p-5 h-full border-primary/15 hover:border-primary/30 hover:shadow-sm transition-all cursor-pointer group flex flex-col">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-1.5">
+                    <BookOpen size={13} className="text-primary" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-primary/70">Meu PDI · Ciclo 2026</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <TrendingUp size={11} className="text-green-600" />
+                    <span className="text-[10px] text-green-700 font-semibold">em andamento</span>
+                  </div>
+                </div>
+
+                <div className="mb-4">
+                  <p className="text-4xl font-bold text-foreground leading-none tabular-nums">{pdiProgresso}%</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">progresso médio das competências</p>
+                </div>
+
+                <div className="flex-1 space-y-2.5">
+                  {pdiCompetencias.map((c) => (
+                    <div key={c.nome}>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] text-muted-foreground leading-none truncate pr-2">{c.nome}</span>
+                        <span className="text-[11px] font-semibold text-foreground tabular-nums shrink-0">{c.progresso}%</span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${c.progresso === 100 ? "bg-muted-foreground" : "bg-primary"}`}
+                          style={{ width: `${c.progresso}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </Card>
             </Link>
           </div>
 
-          {/* ── Nível de governança + Mapa ──────────────────────── */}
-          <div className="grid grid-cols-2 gap-5">
+          {/* ── Gauge + Recursos (lado a lado) ────────────────── */}
+          <div className="grid gap-5" style={{ gridTemplateColumns: "2fr 3fr" }}>
+
+            {/* Gauge */}
             <Card className="overflow-hidden">
               <div className="px-5 py-3 border-b border-border flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-semibold">Nível de Governança Atual</p>
+                  <p className="text-sm font-semibold">Nível de Governança</p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">Média entre todas as unidades</p>
                 </div>
                 <Badge variant="gray">{nivel.nome}</Badge>
@@ -111,45 +481,83 @@ export default function ClienteDashboardPage() {
               </div>
             </Card>
 
-            <UnidadesMap
-              unidades={unidades}
-              selected={selected}
-              onSelect={setSelected}
-              title="Unidades pelo Brasil"
-              subtitle="Nível de governança por unidade — clique para selecionar"
-            />
+            {/* Recursos */}
+            <RecursosSection nivelAtual={nivel.nome} proxNivel="Avançado" />
           </div>
 
-          {/* ── Projetos recentes ───────────────────────────────── */}
+          {/* ── Plano de Trabalho (Gantt) ──────────────────────── */}
           <Card className="overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileText size={14} className="text-muted-foreground" />
-                <span className="text-sm font-semibold">Projetos Recentes</span>
+                <Calendar size={14} className="text-muted-foreground" />
+                <div>
+                  <span className="text-sm font-semibold">Plano de Trabalho</span>
+                  <span className="ml-2 text-[11px] text-muted-foreground">Diagnóstico de Governança · Plantar Agro</span>
+                </div>
               </div>
-              <Link href="/cliente/projetos" className="text-xs text-primary hover:underline flex items-center gap-0.5">
-                Ver todos <ArrowUpRight size={11} />
+              <span className="text-[10px] font-medium text-[#003D66] bg-[#003D66]/8 px-2 py-0.5 rounded-full">
+                mar 2025 – jun 2026
+              </span>
+            </div>
+            {/* Instrução */}
+            <div className="px-5 py-2.5 bg-muted/20 border-b border-border flex items-center gap-2">
+              <CalendarClock size={12} className="text-muted-foreground shrink-0" />
+              <p className="text-[11px] text-muted-foreground">
+                Clique em uma atividade para ver reuniões, entregas e histórico.
+              </p>
+            </div>
+            <GanttChart
+              grupos={GANTT_CRONOGRAMA}
+              meses={MESES}
+              anoBoundaries={ANO_BOUNDARIES}
+              hoje={HOJE_IDX}
+              selectedRowId={selectedRowId}
+              onRowClick={handleRowClick}
+            />
+          </Card>
+
+          {/* ── Histórico da atividade selecionada ─────────────── */}
+          {atividadeSelecionada && (
+            <Card className="overflow-hidden">
+              <AtividadePanel
+                atividade={atividadeSelecionada}
+                onClose={() => setSelectedRowId(null)}
+              />
+            </Card>
+          )}
+          {selectedRowId && !atividadeSelecionada && (
+            <Card className="p-5 text-center">
+              <p className="text-sm text-muted-foreground">Nenhum histórico disponível para esta atividade ainda.</p>
+            </Card>
+          )}
+
+          {/* ── Atividade Recente ──────────────────────────────── */}
+          <Card className="overflow-hidden">
+            <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Activity size={13} className="text-muted-foreground" />
+                <p className="text-sm font-semibold">Atividade recente</p>
+              </div>
+              <Link href="/cliente/familia" className="text-[11px] font-medium text-primary hover:underline">
+                Ver tudo
               </Link>
             </div>
             <div className="divide-y divide-border">
-              {projetosRecentes.map((p) => (
-                <Link key={p.id} href={`/cliente/projetos/${p.id}`} className="flex items-center gap-3 px-5 py-3.5 hover:bg-accent/30 cursor-pointer transition-colors group">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold truncate">{p.nome}</p>
-                    <div className="h-1.5 rounded-full bg-secondary overflow-hidden mt-2 max-w-xs">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${p.progresso}%` }} />
-                    </div>
+              {atividadeRecente.map((a, i) => (
+                <div key={i} className="flex items-center gap-3 px-5 py-3 hover:bg-accent/20 transition-colors">
+                  <div className="w-7 h-7 rounded-full bg-[#EEEDFE] flex items-center justify-center text-[10px] font-bold text-[#534AB7] shrink-0">
+                    {a.initials}
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-[10px] text-muted-foreground">Prazo</p>
-                    <p className="text-[11px] font-semibold">{p.prazo}</p>
-                  </div>
-                  <Badge variant={statusVariant(p.status)} className="text-[10px] shrink-0">{p.status}</Badge>
-                  <ChevronRight size={13} className="text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" />
-                </Link>
+                  <p className="flex-1 text-[12px] leading-snug">
+                    <span className="font-semibold">{a.autor}</span>{" "}
+                    <span className="text-muted-foreground">{a.acao}</span>
+                  </p>
+                  <span className="text-[10px] text-muted-foreground shrink-0">{a.quando}</span>
+                </div>
               ))}
             </div>
           </Card>
+
         </div>
       </div>
     </>

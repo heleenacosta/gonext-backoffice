@@ -11,15 +11,23 @@ import {
 } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/toast"
 import { PageTabs as Tabs, PageTabsList as TabsList, PageTabsTrigger as TabsTrigger, PageTabsContent as TabsContent } from "@/components/ui/page-tabs"
+import { GanttChart } from "@/components/charts/gantt-chart"
 import {
-  ChevronLeft, ClipboardList, FileText, Download, CheckCircle2, Clock,
+  ChevronLeft, ClipboardList, FileText, Download, CheckCircle2, Clock, CalendarClock,
+  ChevronDown, ChevronRight,
 } from "lucide-react"
 import { PROJETOS_CLIENTE, type FormularioCliente } from "@/lib/projetos-cliente"
+import {
+  GANTT_CRONOGRAMA, MESES, ANO_BOUNDARIES, HOJE_IDX, HISTORICO_ATIVIDADES,
+} from "@/lib/cronograma-cliente"
+import { AtividadePanel } from "@/components/cronograma/atividade-panel"
 
 const ESCALA = ["Não atende", "Atende parcialmente", "Atende", "Atende totalmente"]
 
 const statusVariant = (s: string): "green" | "amber" | "default" =>
   s === "Concluído" ? "green" : s === "Aguardando você" ? "amber" : "default"
+
+// ── Formulário Dialog ─────────────────────────────────────────────
 
 function ResponderFormularioDialog({
   formulario, open, onOpenChange, onSubmit,
@@ -30,13 +38,7 @@ function ResponderFormularioDialog({
   onSubmit: () => void
 }) {
   const [respostas, setRespostas] = useState<Record<number, number>>({})
-
   if (!formulario) return null
-
-  const handleSubmit = () => {
-    onSubmit()
-    setRespostas({})
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -45,7 +47,6 @@ function ResponderFormularioDialog({
           <DialogTitle>{formulario.nome}</DialogTitle>
           <DialogDescription>{formulario.descricao}</DialogDescription>
         </DialogHeader>
-
         <div className="space-y-5 py-2">
           {formulario.perguntas.map((pergunta, i) => (
             <div key={i} className="space-y-2">
@@ -69,14 +70,12 @@ function ResponderFormularioDialog({
             </div>
           ))}
         </div>
-
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button
-            type="button"
-            size="sm"
+            type="button" size="sm"
             disabled={Object.keys(respostas).length < formulario.perguntas.length}
-            onClick={handleSubmit}
+            onClick={() => { onSubmit(); setRespostas({}) }}
           >
             Enviar respostas
           </Button>
@@ -86,15 +85,31 @@ function ResponderFormularioDialog({
   )
 }
 
+// ── Page ──────────────────────────────────────────────────────────
+
 export default function ClienteProjetoDetailPage() {
   const params = useParams()
   const id = String(params.id)
   const projeto = PROJETOS_CLIENTE.find((p) => String(p.id) === id) ?? PROJETOS_CLIENTE[0]
   const { toast } = useToast()
 
-  const [formularios, setFormularios] = useState(projeto.formularios)
+  const allFormularios = PROJETOS_CLIENTE.flatMap((p) => p.formularios)
+  const [respondidos, setRespondidos] = useState<Set<number>>(
+    new Set(allFormularios.filter((f) => f.status === "Respondido").map((f) => f.id))
+  )
   const [selecionado, setSelecionado] = useState<FormularioCliente | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [expandedSubProjeto, setExpandedSubProjeto] = useState<number | null>(null)
+
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
+
+  const atividadeSelecionada = selectedRowId
+    ? HISTORICO_ATIVIDADES.find((a) => a.id === selectedRowId) ?? null
+    : null
+
+  const handleRowClick = (rowId: string) => {
+    setSelectedRowId((prev) => (prev === rowId ? null : rowId))
+  }
 
   const abrirFormulario = (f: FormularioCliente) => {
     setSelecionado(f)
@@ -103,13 +118,14 @@ export default function ClienteProjetoDetailPage() {
 
   const handleSubmit = () => {
     if (!selecionado) return
-    setFormularios((prev) => prev.map((f) => f.id === selecionado.id ? { ...f, status: "Respondido" } : f))
+    setRespondidos((prev) => new Set([...prev, selecionado.id]))
     setDialogOpen(false)
     toast({ title: "Respostas enviadas", description: `O formulário "${selecionado.nome}" foi respondido com sucesso.` })
   }
 
   return (
     <>
+      {/* ── Header ──────────────────────────────────────────────── */}
       <div className="px-5 py-4 border-b border-border bg-card flex items-center gap-4 shrink-0">
         <Link href="/cliente/projetos" className="text-muted-foreground hover:text-foreground">
           <ChevronLeft size={18} />
@@ -127,39 +143,99 @@ export default function ClienteProjetoDetailPage() {
         </div>
       </div>
 
+      {/* ── Tabs ────────────────────────────────────────────────── */}
       <Tabs defaultValue="formularios" className="flex flex-col flex-1 overflow-hidden">
         <TabsList>
           <TabsTrigger value="formularios"><ClipboardList />Formulários</TabsTrigger>
           <TabsTrigger value="documentos"><FileText />Documentos</TabsTrigger>
+          <TabsTrigger value="cronograma"><CalendarClock />Cronograma</TabsTrigger>
         </TabsList>
 
+        {/* ── Formulários ─────────────────────────────────────── */}
         <TabsContent value="formularios">
-          <div className="p-5 space-y-3 max-w-2xl">
-            {formularios.map((f) => (
-              <Card key={f.id} className="p-4 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-[#EEEDFE] flex items-center justify-center shrink-0">
-                  <ClipboardList size={16} className="text-[#534AB7]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate">{f.nome}</p>
-                  <p className="text-[11px] text-muted-foreground truncate">{f.descricao}</p>
-                </div>
-                {f.status === "Respondido" ? (
-                  <Badge variant="green" className="shrink-0"><CheckCircle2 size={11} />Respondido</Badge>
-                ) : (
-                  <>
-                    <Badge variant="amber" className="shrink-0"><Clock size={11} />Pendente</Badge>
-                    <Button size="sm" onClick={() => abrirFormulario(f)}>Responder</Button>
-                  </>
-                )}
-              </Card>
-            ))}
-            {formularios.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nenhum formulário disponível para este projeto.</p>
-            )}
+          <div className="p-5 space-y-3">
+            {PROJETOS_CLIENTE.map((subProjeto) => {
+              const isExpanded = expandedSubProjeto === subProjeto.id
+              const pendentes = subProjeto.formularios.filter((f) => f.status !== "Respondido").length
+              return (
+                <Card key={subProjeto.id} className="overflow-hidden">
+                  {/* Card header — clicável para expandir */}
+                  <button
+                    onClick={() => setExpandedSubProjeto(isExpanded ? null : subProjeto.id)}
+                    className="w-full p-5 flex items-center gap-4 hover:bg-accent/20 transition-colors text-left"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                      <FileText size={17} className="text-[#534AB7]" />
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <p className="text-sm font-semibold">{subProjeto.nome}</p>
+                        <Badge variant={statusVariant(subProjeto.status)} className="text-[10px]">
+                          {subProjeto.status}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate">{subProjeto.descricao}</p>
+                    </div>
+
+                    {/* Progresso */}
+                    <div className="w-36 shrink-0 hidden sm:block">
+                      <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
+                        <span>Progresso</span>
+                        <span className="font-medium">{subProjeto.progresso}%</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${subProjeto.progresso}%` }} />
+                      </div>
+                    </div>
+
+                    {/* Formulários pendentes */}
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground shrink-0 w-36">
+                      <ClipboardList size={12} />
+                      {pendentes} formulário(s) pendente(s)
+                    </div>
+
+                    <ChevronDown
+                      size={15}
+                      className={`shrink-0 text-muted-foreground transition-transform duration-200 ${isExpanded ? "rotate-0" : "-rotate-90"}`}
+                    />
+                  </button>
+
+                  {/* Formulários expandidos */}
+                  {isExpanded && (
+                    <div className="border-t border-border divide-y divide-border bg-muted/10">
+                      {subProjeto.formularios.map((f) => (
+                        <div key={f.id} className="flex items-center gap-3 px-5 py-3.5 hover:bg-accent/20 transition-colors">
+                          <div className="w-8 h-8 rounded-lg bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                            <ClipboardList size={14} className="text-[#534AB7]" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-medium truncate">{f.nome}</p>
+                            <p className="text-[11px] text-muted-foreground">{f.descricao}</p>
+                          </div>
+                          {respondidos.has(f.id) ? (
+                            <Badge variant="green" className="shrink-0 text-[10px]">
+                              <CheckCircle2 size={10} />Respondido
+                            </Badge>
+                          ) : (
+                            <>
+                              <Badge variant="amber" className="shrink-0 text-[10px]">
+                                <Clock size={10} />Pendente
+                              </Badge>
+                              <Button size="sm" onClick={() => abrirFormulario(f)}>Responder</Button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              )
+            })}
           </div>
         </TabsContent>
 
+        {/* ── Documentos ──────────────────────────────────────── */}
         <TabsContent value="documentos">
           <div className="p-5 max-w-2xl">
             <Card className="overflow-hidden">
@@ -177,10 +253,71 @@ export default function ClienteProjetoDetailPage() {
                   </div>
                 ))}
                 {projeto.documentos.length === 0 && (
-                  <p className="text-sm text-muted-foreground px-5 py-4">Nenhum documento disponível para este projeto.</p>
+                  <p className="text-sm text-muted-foreground px-5 py-4">Nenhum documento disponível.</p>
                 )}
               </div>
             </Card>
+          </div>
+        </TabsContent>
+
+        {/* ── Cronograma ──────────────────────────────────────── */}
+        <TabsContent value="cronograma" className="flex flex-col overflow-hidden p-0">
+          <div className="flex-1 overflow-y-auto">
+            {/* Instrução */}
+            <div className="px-5 py-3 border-b border-border bg-muted/20 flex items-center gap-2">
+              <CalendarClock size={13} className="text-muted-foreground shrink-0" />
+              <p className="text-[11px] text-muted-foreground">
+                Clique em uma atividade para ver o histórico detalhado de reuniões, entregas e alterações.
+              </p>
+            </div>
+
+            {/* Gantt */}
+            <div className="p-5">
+              <Card className="overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold">Plano de Trabalho</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{projeto.nome} · Plantar Agro</p>
+                  </div>
+                  <span className="text-[10px] font-medium text-[#003D66] bg-[#003D66]/8 px-2 py-0.5 rounded-full">
+                    mar 2025 – jun 2026
+                  </span>
+                </div>
+                <GanttChart
+                  grupos={GANTT_CRONOGRAMA}
+                  meses={MESES}
+                  anoBoundaries={ANO_BOUNDARIES}
+                  hoje={HOJE_IDX}
+                  selectedRowId={selectedRowId}
+                  onRowClick={handleRowClick}
+                />
+              </Card>
+            </div>
+
+            {/* Histórico da atividade selecionada */}
+            {atividadeSelecionada ? (
+              <div className="px-5 pb-5">
+                <Card className="overflow-hidden">
+                  <AtividadePanel
+                    atividade={atividadeSelecionada}
+                    onClose={() => setSelectedRowId(null)}
+                  />
+                </Card>
+              </div>
+            ) : selectedRowId && !atividadeSelecionada ? (
+              <div className="px-5 pb-5">
+                <Card className="p-5 text-center">
+                  <p className="text-sm text-muted-foreground">Nenhum histórico disponível para esta atividade ainda.</p>
+                </Card>
+              </div>
+            ) : (
+              <div className="px-5 pb-5">
+                <div className="rounded-xl border border-dashed border-border bg-muted/10 px-5 py-6 text-center">
+                  <CalendarClock size={18} className="mx-auto mb-2 text-muted-foreground/40" />
+                  <p className="text-sm text-muted-foreground">Selecione uma atividade no gráfico para ver o histórico</p>
+                </div>
+              </div>
+            )}
           </div>
         </TabsContent>
       </Tabs>
