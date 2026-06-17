@@ -8,6 +8,7 @@ import {
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { Topbar } from "@/components/layout/topbar"
+import { BACKOFFICE_NOTIFICACOES } from "@/lib/backoffice-notificacoes"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -153,6 +154,7 @@ function EditorChrome({
     <>
       <Topbar
         title={titulo}
+        notificacoes={BACKOFFICE_NOTIFICACOES}
         actions={
           <>
             <Badge variant="gray" className="text-[11px] px-2.5 py-1">{isNovo ? "Novo" : "Rascunho"}</Badge>

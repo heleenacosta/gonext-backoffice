@@ -1,6 +1,7 @@
 "use client"
 import { useState } from "react"
 import { Topbar } from "@/components/layout/topbar"
+import { BACKOFFICE_NOTIFICACOES } from "@/lib/backoffice-notificacoes"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -83,6 +84,7 @@ export default function ResultadosPage() {
     <>
       <Topbar
         title="Resultados — Casa China Comércio"
+        notificacoes={BACKOFFICE_NOTIFICACOES}
 
         actions={
           <>

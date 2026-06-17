@@ -14,7 +14,7 @@ import { PageTabs as Tabs, PageTabsList as TabsList, PageTabsTrigger as TabsTrig
 import { GanttChart } from "@/components/charts/gantt-chart"
 import {
   ChevronLeft, ClipboardList, FileText, Download, CheckCircle2, Clock, CalendarClock,
-  ChevronDown, LayoutDashboard, PackageCheck, AlertCircle,
+  ChevronDown, LayoutDashboard, PackageCheck, AlertCircle, PenLine,
 } from "lucide-react"
 import { PROJETOS_CLIENTE, type FormularioCliente } from "@/lib/projetos-cliente"
 import {
@@ -145,6 +145,18 @@ export default function ClienteProjetoDetailPage() {
   const entregasConcluidas = fasesCliente.flatMap((fase) =>
     fase.entregas.filter((e) => e.status === "concluido")
   )
+  const assinaturasPendentes = fasesCliente.flatMap((fase) =>
+    fase.entregas.filter((e) => e.status === "aguardando_assinatura")
+  )
+
+  const [assinaturaDialogItem, setAssinaturaDialogItem] = useState<string | null>(null)
+  const [assinaturasConcluidas, setAssinaturasConcluidas] = useState<Set<string>>(new Set())
+
+  const handleAssinar = (nome: string) => {
+    setAssinaturasConcluidas((prev) => new Set([...prev, nome]))
+    setAssinaturaDialogItem(null)
+    toast({ title: "Documento assinado", description: `"${nome}" foi assinado com sucesso.` })
+  }
 
   const atividadeSelecionada = selectedRowId
     ? HISTORICO_ATIVIDADES.find((a) => a.id === selectedRowId) ?? null
@@ -169,18 +181,22 @@ export default function ClienteProjetoDetailPage() {
   return (
     <>
       {/* ── Header ──────────────────────────────────────────────── */}
-      <div className="px-5 py-4 border-b border-border bg-card flex items-center gap-4 shrink-0">
-        <Link href="/cliente/projetos" className="text-muted-foreground hover:text-foreground">
+      <div className="px-4 py-3.5 border-b border-border bg-card flex items-center gap-3 shrink-0">
+        <Link
+          href="/cliente/projetos"
+          className="flex items-center justify-center w-9 h-9 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors shrink-0"
+          aria-label="Voltar para projetos"
+        >
           <ChevronLeft size={18} />
         </Link>
-        <div>
-          <h2 className="text-base font-semibold">{projeto.nome}</h2>
-          <p className="text-xs text-muted-foreground">{projeto.descricao}</p>
+        <div className="flex-1 min-w-0">
+          <h2 className="text-base font-semibold truncate">{projeto.nome}</h2>
+          <p className="text-xs text-muted-foreground truncate">{projeto.descricao}</p>
         </div>
-        <div className="ml-auto flex items-center gap-3">
-          <div className="text-right">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Prazo</p>
-            <p className="text-sm font-medium">{projeto.prazo}</p>
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="text-right hidden sm:block">
+            <p className="text-[11px] text-muted-foreground uppercase tracking-wide font-semibold">Prazo</p>
+            <p className="text-sm font-semibold">{projeto.prazo}</p>
           </div>
           <Badge variant={statusVariant(projeto.status)}>{projeto.status}</Badge>
         </div>
@@ -200,52 +216,73 @@ export default function ClienteProjetoDetailPage() {
           <div className="p-5 space-y-6">
 
             {/* Barra de progresso do projeto */}
-            <div className="flex items-center gap-5">
-              <div className="flex-1">
-                <div className="flex justify-between items-baseline mb-1.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Progresso do projeto</span>
-                  <span className="text-sm font-bold text-foreground">{projeto.progresso}%</span>
+            <Card className="px-5 py-4">
+              <div className="flex items-center gap-5">
+                <div className="flex-1">
+                  <div className="flex justify-between items-baseline mb-2">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Progresso do projeto</span>
+                    <span className="text-sm font-bold text-foreground tabular-nums">{projeto.progresso}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-700"
+                      style={{ width: `${projeto.progresso}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all duration-700"
-                    style={{ width: `${projeto.progresso}%` }}
-                  />
+                <div className="text-right shrink-0 pl-2 border-l border-border">
+                  <p className="text-[11px] text-muted-foreground uppercase tracking-wide font-semibold">Prazo</p>
+                  <p className="text-sm font-semibold">{projeto.prazo}</p>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Prazo</p>
-                <p className="text-sm font-semibold">{projeto.prazo}</p>
-              </div>
-            </div>
+            </Card>
 
             {/* O que você precisa fazer */}
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <AlertCircle size={13} className="text-amber-500 shrink-0" />
-                <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">O que você precisa fazer</h3>
+                <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">O que você precisa fazer</h3>
               </div>
-              {formulariosPendentes.length === 0 ? (
+              {assinaturasPendentes.length === 0 && formulariosPendentes.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border bg-muted/10 px-5 py-5 flex items-center gap-3">
                   <CheckCircle2 size={16} className="text-[#639922] shrink-0" />
-                  <p className="text-sm text-muted-foreground">Tudo em dia! Nenhum formulário pendente.</p>
+                  <p className="text-sm text-muted-foreground">Tudo em dia! Nenhuma pendência.</p>
                 </div>
               ) : (
                 <div className="space-y-2">
+                  {/* Assinaturas pendentes — em destaque */}
+                  {assinaturasPendentes.filter((e) => !assinaturasConcluidas.has(e.nome)).map((e, i) => (
+                    <Card key={i} className="overflow-hidden border-amber-200 bg-amber-50/40">
+                      <div className="flex items-center gap-3 px-4 py-3.5">
+                        <div className="w-9 h-9 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
+                          <PenLine size={15} className="text-amber-600" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold truncate">{e.nome}</p>
+                          <p className="text-xs text-amber-700/80 font-medium">Requer sua assinatura digital</p>
+                        </div>
+                        <Button size="sm" className="shrink-0" onClick={() => setAssinaturaDialogItem(e.nome)}>
+                          <PenLine size={13} /> Assinar
+                        </Button>
+                      </div>
+                    </Card>
+                  ))}
+
+                  {/* Formulários pendentes */}
                   {formulariosPendentes.map((f) => (
                     <Card key={f.id} className="overflow-hidden">
                       <div className="flex items-center gap-3 px-4 py-3.5">
-                        <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
-                          <ClipboardList size={14} className="text-amber-600" />
+                        <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
+                          <ClipboardList size={15} className="text-amber-600" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[13px] font-semibold truncate">{f.nome}</p>
-                          <p className="text-[11px] text-muted-foreground">{f.descricao}</p>
+                          <p className="text-sm font-semibold truncate">{f.nome}</p>
+                          <p className="text-xs text-muted-foreground">{f.descricao}</p>
                         </div>
                         <Badge variant="amber" className="shrink-0 text-[10px]">
                           <Clock size={10} />Pendente
                         </Badge>
-                        <Button size="sm" onClick={() => abrirFormulario(f)}>Responder</Button>
+                        <Button size="sm" className="shrink-0" onClick={() => abrirFormulario(f)}>Responder</Button>
                       </div>
                     </Card>
                   ))}
@@ -257,7 +294,7 @@ export default function ClienteProjetoDetailPage() {
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <CalendarClock size={13} className="text-[#534AB7] shrink-0" />
-                <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Andamento do Projeto</h3>
+                <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Andamento do Projeto</h3>
               </div>
               <Card className="p-4">
                 <PlanoFases fases={fasesCliente} />
@@ -268,7 +305,7 @@ export default function ClienteProjetoDetailPage() {
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <PackageCheck size={13} className="text-[#639922] shrink-0" />
-                <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">O que já foi entregue</h3>
+                <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">O que já foi entregue</h3>
               </div>
               {entregasConcluidas.length === 0 && projeto.documentos.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border bg-muted/10 px-5 py-5">
@@ -280,12 +317,12 @@ export default function ClienteProjetoDetailPage() {
                     {/* Entregas concluídas das fases */}
                     {entregasConcluidas.map((e, i) => (
                       <div key={i} className="flex items-center gap-3 px-4 py-3.5">
-                        <div className="w-8 h-8 rounded-lg bg-[#E8F5D6] border border-[#B7DCA0] flex items-center justify-center shrink-0">
-                          <CheckCircle2 size={14} className="text-[#639922]" />
+                        <div className="w-9 h-9 rounded-lg bg-[#E8F5D6] border border-[#B7DCA0] flex items-center justify-center shrink-0">
+                          <CheckCircle2 size={15} className="text-[#639922]" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[13px] font-medium truncate">{e.nome}</p>
-                          <p className="text-[11px] text-muted-foreground capitalize">{e.tipo ?? "Documento"}</p>
+                          <p className="text-sm font-medium truncate">{e.nome}</p>
+                          <p className="text-xs text-muted-foreground capitalize">{e.tipo ?? "Documento"}</p>
                         </div>
                         <Badge variant="green" className="text-[10px] shrink-0">
                           <CheckCircle2 size={10} />Concluído
@@ -295,25 +332,25 @@ export default function ClienteProjetoDetailPage() {
                     {/* Documentos disponíveis */}
                     {projeto.documentos.map((d) => (
                       <div key={d.nome} className="flex items-center gap-3 px-4 py-3.5">
-                        <div className="w-8 h-8 rounded-lg bg-[#E6F1FB] border border-blue-100 flex items-center justify-center shrink-0">
-                          <FileText size={14} className="text-[#185FA5]" />
+                        <div className="w-9 h-9 rounded-lg bg-[#E6F1FB] border border-blue-100 flex items-center justify-center shrink-0">
+                          <FileText size={15} className="text-[#185FA5]" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[13px] font-medium truncate">{d.nome}</p>
-                          <p className="text-[11px] text-muted-foreground">{d.tamanho} · {d.data}</p>
+                          <p className="text-sm font-medium truncate">{d.nome}</p>
+                          <p className="text-xs text-muted-foreground">{d.tamanho} · {d.data}</p>
                         </div>
-                        <Button size="sm" variant="outline"><Download size={13} />Baixar</Button>
+                        <Button size="sm" variant="outline" className="shrink-0"><Download size={13} />Baixar</Button>
                       </div>
                     ))}
                     {/* Formulários respondidos */}
                     {formulariosConcluidos.map((f) => (
                       <div key={f.id} className="flex items-center gap-3 px-4 py-3.5">
-                        <div className="w-8 h-8 rounded-lg bg-[#EEEDFE] border border-[#CECBF6] flex items-center justify-center shrink-0">
-                          <ClipboardList size={14} className="text-[#534AB7]" />
+                        <div className="w-9 h-9 rounded-lg bg-[#EEEDFE] border border-[#CECBF6] flex items-center justify-center shrink-0">
+                          <ClipboardList size={15} className="text-[#534AB7]" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[13px] font-medium truncate">{f.nome}</p>
-                          <p className="text-[11px] text-muted-foreground">{f.descricao}</p>
+                          <p className="text-sm font-medium truncate">{f.nome}</p>
+                          <p className="text-xs text-muted-foreground">{f.descricao}</p>
                         </div>
                         <Badge variant="green" className="text-[10px] shrink-0">
                           <CheckCircle2 size={10} />Respondido
@@ -511,6 +548,38 @@ export default function ClienteProjetoDetailPage() {
         onOpenChange={setDialogOpen}
         onSubmit={handleSubmit}
       />
+
+      {/* Dialog: Assinar documento */}
+      <Dialog open={!!assinaturaDialogItem} onOpenChange={(open) => !open && setAssinaturaDialogItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Assinar Documento</DialogTitle>
+            <DialogDescription>{assinaturaDialogItem}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-1">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-2 text-[12px] text-foreground leading-relaxed">
+              <p>O <span className="font-semibold">PDGC — Protocolo Geral de Governança Corporativa</span> é o documento que formaliza as regras e princípios de governança acordados entre os sócios.</p>
+              <p>Ao assinar, você confirma que leu e concorda com os termos estabelecidos nas dimensões de Gestão, Propriedade e Família.</p>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/10 px-4 py-3 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-semibold">Assinante</p>
+                <p className="text-[11px] text-muted-foreground">Carlos Mendes — Sócio Fundador</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-muted-foreground">Data</p>
+                <p className="text-[11px] font-medium">{new Date().toLocaleDateString("pt-BR")}</p>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setAssinaturaDialogItem(null)}>Cancelar</Button>
+            <Button size="sm" className="gap-2" onClick={() => assinaturaDialogItem && handleAssinar(assinaturaDialogItem)}>
+              <PenLine size={13} /> Assinar digitalmente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

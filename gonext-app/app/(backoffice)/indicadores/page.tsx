@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { Topbar } from "@/components/layout/topbar"
+import { BACKOFFICE_NOTIFICACOES } from "@/lib/backoffice-notificacoes"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -446,6 +447,7 @@ export default function IndicadoresPage() {
     <>
       <Topbar
         search
+        notificacoes={BACKOFFICE_NOTIFICACOES}
 
         actions={
           <Link href="/indicadores/editor?novo=1">

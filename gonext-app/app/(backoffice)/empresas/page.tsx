@@ -2,6 +2,7 @@
 import { useState, useEffect, type FormEvent } from "react"
 import Link from "next/link"
 import { Topbar } from "@/components/layout/topbar"
+import { BACKOFFICE_NOTIFICACOES } from "@/lib/backoffice-notificacoes"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -277,7 +278,7 @@ export default function EmpresasPage() {
 
   return (
     <>
-      <Topbar search />
+      <Topbar search notificacoes={BACKOFFICE_NOTIFICACOES} />
 
       <PageHeader
         title="Empresas"

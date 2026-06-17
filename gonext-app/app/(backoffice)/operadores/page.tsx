@@ -1,6 +1,7 @@
 "use client"
 import { useState, type FormEvent } from "react"
 import { Topbar } from "@/components/layout/topbar"
+import { BACKOFFICE_NOTIFICACOES } from "@/lib/backoffice-notificacoes"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -171,6 +172,7 @@ export default function OperadoresPage() {
     <>
       <Topbar
         search
+        notificacoes={BACKOFFICE_NOTIFICACOES}
 
         actions={
           <Button size="sm" onClick={handleAdd}>

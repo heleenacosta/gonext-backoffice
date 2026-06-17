@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Topbar } from "@/components/layout/topbar"
+import { BACKOFFICE_NOTIFICACOES } from "@/lib/backoffice-notificacoes"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -273,6 +274,7 @@ export default function ProjetoDetalhePage() {
     <>
       <Topbar
         search
+        notificacoes={BACKOFFICE_NOTIFICACOES}
 
         actions={
           <>

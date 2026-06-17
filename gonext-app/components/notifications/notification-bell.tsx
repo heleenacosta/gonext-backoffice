@@ -20,7 +20,13 @@ const ICONS = {
   atualizacao: RefreshCw,
 }
 
-export function NotificationBell({ notificacoes }: { notificacoes: Notificacao[] }) {
+export function NotificationBell({
+  notificacoes,
+  verTodasHref = "/cliente/familia/notificacoes",
+}: {
+  notificacoes: Notificacao[]
+  verTodasHref?: string
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const naoLidas = notificacoes.filter((n) => n.naoLida).length
@@ -107,16 +113,6 @@ export function NotificationBell({ notificacoes }: { notificacoes: Notificacao[]
             )}
           </div>
 
-          {/* Footer */}
-          <div className="px-4 py-2.5 border-t border-border bg-muted/20">
-            <Link
-              href="/cliente/familia/notificacoes"
-              onClick={() => setOpen(false)}
-              className="text-xs text-primary hover:underline"
-            >
-              Ver todas as notificações →
-            </Link>
-          </div>
         </div>
       )}
     </div>

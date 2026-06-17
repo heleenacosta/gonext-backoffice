@@ -58,8 +58,8 @@ const proximaReuniao = {
 }
 
 const pendencias = [
-  { texto: "Protocolo Familiar v3 aguarda sua revisão e assinatura", contexto: "Projeto Governança", status: "Pendente", href: "/cliente/projetos/1" },
-  { texto: "Formulário de Diagnóstico com prazo se aproximando", contexto: "Vence em 20/06/2026", status: "Urgente", href: "/cliente/projetos/1" },
+  { texto: "PDGC — Protocolo Geral de Governança aguarda sua assinatura digital", contexto: "Fase 2 · Instrumentos da Governança", status: "Urgente", href: "/cliente/projetos/1" },
+  { texto: "Questionário de Maturidade — Propriedade pendente de resposta", contexto: "Diagnóstico de Governança · Vence em 10/07/2026", status: "Pendente", href: "/cliente/projetos/1" },
   { texto: "Ata da reunião de maio aguarda sua aprovação", contexto: "Conselho de Família", status: "Em revisão", href: "/cliente/familia/reunioes" },
 ]
 
@@ -274,20 +274,20 @@ export default function ClienteDashboardPage() {
                 Governança corporativa e familiar — tudo em um lugar.
               </p>
             </div>
-            <div className="hidden sm:flex items-center gap-6 text-white/80">
+            <div className="hidden sm:flex items-center gap-5 text-white/80">
               <div className="text-center">
-                <p className="text-2xl font-bold text-white">{nivelGeral}%</p>
-                <p className="text-[11px] text-white/60">Nível Governança</p>
+                <p className="text-2xl font-bold text-white tabular-nums">{nivelGeral}%</p>
+                <p className="text-xs text-white/60 mt-0.5">Nível Governança</p>
               </div>
               <div className="h-8 w-px bg-white/20" />
               <div className="text-center">
-                <p className="text-2xl font-bold text-white">12</p>
-                <p className="text-[11px] text-white/60">Membros Família</p>
+                <p className="text-2xl font-bold text-white tabular-nums">12</p>
+                <p className="text-xs text-white/60 mt-0.5">Membros Família</p>
               </div>
               <div className="h-8 w-px bg-white/20" />
               <div className="text-center">
-                <p className="text-2xl font-bold text-white">{proximaReuniao.diasRestantes}d</p>
-                <p className="text-[11px] text-white/60">Dias p/ Reunião</p>
+                <p className="text-2xl font-bold text-white tabular-nums">{proximaReuniao.diasRestantes}d</p>
+                <p className="text-xs text-white/60 mt-0.5">Dias p/ Reunião</p>
               </div>
             </div>
           </div>
@@ -296,7 +296,7 @@ export default function ClienteDashboardPage() {
         <div className="p-5 space-y-5">
 
           {/* ── Agenda, Atenção & PDI ──────────────────────────── */}
-          <div className="grid grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 
             {/* Próxima Reunião */}
             <Card className="h-full border-primary/15 flex flex-col overflow-hidden">
@@ -465,24 +465,28 @@ export default function ClienteDashboardPage() {
           </div>
 
           {/* ── Gauge + Recursos (lado a lado) ────────────────── */}
-          <div className="grid gap-5" style={{ gridTemplateColumns: "2fr 3fr" }}>
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
 
-            {/* Gauge */}
-            <Card className="overflow-hidden">
-              <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold">Nível de Governança</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">Média entre todas as unidades</p>
+            {/* Gauge — 2 cols */}
+            <div className="lg:col-span-2">
+              <Card className="overflow-hidden h-full">
+                <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold">Nível de Governança</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Média entre todas as unidades</p>
+                  </div>
+                  <Badge variant="gray">{nivel.nome}</Badge>
                 </div>
-                <Badge variant="gray">{nivel.nome}</Badge>
-              </div>
-              <div className="p-5">
-                <GaugeChart pct={nivelGeral} />
-              </div>
-            </Card>
+                <div className="p-5">
+                  <GaugeChart pct={nivelGeral} />
+                </div>
+              </Card>
+            </div>
 
-            {/* Recursos */}
-            <RecursosSection nivelAtual={nivel.nome} proxNivel="Avançado" />
+            {/* Recursos — 3 cols */}
+            <div className="lg:col-span-3">
+              <RecursosSection nivelAtual={nivel.nome} proxNivel="Avançado" />
+            </div>
           </div>
 
           {/* ── Plano de Trabalho (Gantt) ──────────────────────── */}
