@@ -23,6 +23,7 @@ import {
   CheckCircle2, Clock, Paperclip, BarChart2, Calendar, Users,
   LayoutDashboard, Briefcase, ListChecks, Sparkles, Star, MessageSquare, ChevronDown,
   CalendarDays, Circle, Video, Pencil, Trash2, MapPin, Link2, Eye,
+  PenLine, ScrollText, Upload,
 } from "lucide-react"
 import { CronogramaGantt } from "@/components/cronograma-gantt"
 import {
@@ -45,7 +46,7 @@ type Reuniao = {
 }
 
 const empresasData: Record<string, {
-  nome: string; setor: string; consultor: string; inicio: string; fim: string; score: number; unidades?: Unidade[]
+  nome: string; setor: string; consultor: string; inicio: string; fim: string; score: number; unidades?: Unidade[]; novo?: boolean; tipoDocumentos?: boolean
 }> = {
   "1": {
     nome: "Plantar Agro", setor: "Agronegócio", consultor: "Helena Costa", inicio: "10/01/2025", fim: "30/09/2025", score: 78,
@@ -64,7 +65,74 @@ const empresasData: Record<string, {
   "6": { nome: "Distribuidora Norte", setor: "Logística",   consultor: "Ana Paula Silva", inicio: "12/02/2025", fim: "12/09/2025", score: 57 },
   "7": { nome: "Casa China",          setor: "Varejo",      consultor: "Helena Costa",    inicio: "01/04/2025", fim: "31/10/2025", score: 88 },
   "8": { nome: "Agropecuária Verde",  setor: "Agronegócio", consultor: "Lucas Mendes",    inicio: "18/03/2025", fim: "18/12/2025", score: 70 },
+  "9":  { nome: "Horizonte Holding",   setor: "Serviços",    consultor: "Helena Costa",    inicio: "17/06/2026", fim: "—",          score: 0, novo: true },
+  "10": { nome: "Holding Serra Verde", setor: "Holding",     consultor: "Helena Costa",    inicio: "01/04/2026", fim: "31/03/2027", score: 0, tipoDocumentos: true },
 }
+
+// ── Projeto baseado em documentos (Plano de Trabalho) ───────────
+type EntregaTipo   = "assinatura" | "ata" | "documento"
+type EntregaStatus = "pendente" | "em_andamento" | "concluido" | "aguardando_assinatura"
+type Assinante     = { nome: string; cargo: string; assinado: boolean; data?: string }
+type Entrega = {
+  id: string; nome: string; tipo: EntregaTipo; status: EntregaStatus
+  descricao?: string; assinantes?: Assinante[]; dataEntrega?: string
+}
+type FaseEntregas = { numero: number; nome: string; status: "pendente" | "em_andamento" | "concluido"; entregas: Entrega[] }
+
+const ENTREGA_TIPO_LABEL: Record<EntregaTipo, string>   = { assinatura: "Requer assinatura", ata: "Ata", documento: "Documento" }
+const ENTREGA_STATUS_LABEL: Record<EntregaStatus, string> = {
+  pendente: "Pendente", em_andamento: "Em elaboração", concluido: "Concluído", aguardando_assinatura: "Aguardando assinatura",
+}
+
+const fasesDocumentos: FaseEntregas[] = [
+  {
+    numero: 1, nome: "Diagnóstico", status: "concluido",
+    entregas: [
+      { id: "e1", nome: "Relatório de Entrevistas em Profundidade", tipo: "documento", status: "concluido", dataEntrega: "10/04/2026" },
+      { id: "e2", nome: "Ata — Alinhamento de Expectativas e Customização do Projeto", tipo: "ata", status: "concluido", dataEntrega: "15/04/2026" },
+    ],
+  },
+  {
+    numero: 2, nome: "Instrumentos da Governança", status: "em_andamento",
+    entregas: [
+      {
+        id: "e3", nome: "PDGC — Protocolo Geral de Governança", tipo: "assinatura", status: "aguardando_assinatura",
+        descricao: "Formaliza as regras de governança nas dimensões de Sociedade, Família e Gestão.",
+        assinantes: [
+          { nome: "Ricardo Serra",  cargo: "Sócio-Fundador",     assinado: false },
+          { nome: "Camila Serra",   cargo: "Sócia",              assinado: false },
+          { nome: "Fernando Serra", cargo: "Sócio",              assinado: false },
+          { nome: "Helena Costa",   cargo: "Consultora GoNext",  assinado: true, data: "20/05/2026" },
+        ],
+      },
+      { id: "e4", nome: "Ata — Apresentação do Regimento Interno do CAD", tipo: "ata", status: "em_andamento" },
+    ],
+  },
+  {
+    numero: 3, nome: "Conselho de Administração", status: "pendente",
+    entregas: [
+      { id: "e5", nome: "Ata — Análise do Funcionamento do Conselho de Administração", tipo: "ata", status: "pendente" },
+      { id: "e6", nome: "Documento — Indicadores de Performance do Conselho", tipo: "documento", status: "pendente" },
+      { id: "e7", nome: "Documento — Sumário Executivo e Calendário Anual", tipo: "documento", status: "pendente" },
+    ],
+  },
+  {
+    numero: 4, nome: "Sucessão", status: "pendente",
+    entregas: [
+      { id: "e8", nome: "Ata — Modelagem do Processo Sucessório", tipo: "ata", status: "pendente", descricao: "Formaliza as principais regras do processo sucessório definidas com os sócios." },
+      { id: "e9", nome: "Assessment dos Herdeiros e Sucessores", tipo: "documento", status: "pendente" },
+      { id: "e10", nome: "PDI — Plano de Desenvolvimento Individual dos Herdeiros", tipo: "documento", status: "pendente" },
+    ],
+  },
+  {
+    numero: 5, nome: "Acompanhamento", status: "pendente",
+    entregas: [
+      { id: "e11", nome: "Atas das Reuniões do Conselho", tipo: "ata", status: "pendente" },
+      { id: "e12", nome: "Documento — Sistemática de Implementação do Conselho", tipo: "documento", status: "pendente" },
+      { id: "e13", nome: "Relatório de Performance e Metas Econômico-Financeiras", tipo: "documento", status: "pendente" },
+    ],
+  },
+]
 
 const projetos = [
   { id: 1, nome: "Diagnóstico de Governança Corporativa", inicio: "Jan", fim: "Mar", status: "concluido",  progresso: 100 },
@@ -1324,7 +1392,125 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
 
   return (
     <div className="p-5 space-y-5">
+      {/* Status report — visão documentos */}
+      {empresa.tipoDocumentos ? (() => {
+        const allE      = fasesDocumentos.flatMap(f => f.entregas)
+        const conclE    = allE.filter(e => e.status === "concluido").length
+        const assinE    = allE.filter(e => e.status === "aguardando_assinatura").length
+        const andamentoE = allE.filter(e => e.status === "em_andamento").length
+        const faseAtualE = fasesDocumentos.find(f => f.status === "em_andamento")
+        return (
+          <div className="grid grid-cols-4 gap-4">
+            <Card className="p-4 flex flex-col justify-between">
+              <p className="text-sm font-semibold mb-3">Progresso do Projeto</p>
+              <div className="flex-1 flex flex-col justify-center gap-3">
+                {fasesDocumentos.map(f => (
+                  <div key={f.numero} className="flex items-center gap-2">
+                    <div className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[9px] font-bold
+                      ${f.status === "concluido" ? "bg-[#E8F5D6] text-[#3B6D11]" : f.status === "em_andamento" ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"}`}>
+                      {f.numero}
+                    </div>
+                    <div className="flex-1 h-1 rounded-full bg-secondary overflow-hidden">
+                      <div className={`h-full rounded-full ${f.status === "concluido" ? "bg-[#639922]" : f.status === "em_andamento" ? "bg-primary" : ""}`}
+                        style={{ width: f.status === "concluido" ? "100%" : f.status === "em_andamento" ? "40%" : "0%" }} />
+                    </div>
+                    <span className="text-[10px] text-muted-foreground shrink-0 truncate max-w-[80px]">{f.nome}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+            <Card className="p-4 flex flex-col">
+              <p className="text-sm font-semibold mb-3">Entregas</p>
+              <div className="flex-1 flex flex-col justify-center gap-2">
+                {[
+                  { label: "Concluídas",    value: conclE,      cor: "#639922" },
+                  { label: "Em elaboração", value: andamentoE,  cor: "#003D66" },
+                  { label: "Pendentes",     value: allE.length - conclE - andamentoE - assinE, cor: "#D8D8E0" },
+                  { label: "Ag. assinatura", value: assinE,     cor: "#F59E0B" },
+                ].map(item => (
+                  <div key={item.label} className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-2 h-2 rounded-full shrink-0" style={{ background: item.cor }} />
+                      <span className="text-xs text-muted-foreground">{item.label}</span>
+                    </div>
+                    <span className="text-xs font-semibold">{item.value}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+            <Card className={`p-4 flex flex-col ${assinE > 0 ? "border-amber-200 bg-amber-50/40" : ""}`}>
+              <p className="text-sm font-semibold mb-3">Aguardando Assinatura</p>
+              <div className="flex-1 flex flex-col justify-center">
+                <p className="text-4xl font-bold text-amber-600 leading-none mb-1">{assinE}</p>
+                <p className="text-xs text-amber-700 mb-3">documento{assinE !== 1 ? "s" : ""} pendente{assinE !== 1 ? "s" : ""}</p>
+                {assinE > 0 && fasesDocumentos.flatMap(f => f.entregas).filter(e => e.status === "aguardando_assinatura").map(e => (
+                  <p key={e.id} className="text-[11px] text-muted-foreground truncate">{e.nome}</p>
+                ))}
+              </div>
+            </Card>
+            <Card className="p-4 flex flex-col">
+              <p className="text-sm font-semibold mb-3">Fase Atual</p>
+              <div className="flex-1 flex flex-col justify-center gap-2">
+                {faseAtualE && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <span className="text-sm font-bold text-primary">{faseAtualE.numero}</span>
+                      </div>
+                      <p className="text-sm font-semibold leading-tight">{faseAtualE.nome}</p>
+                    </div>
+                    <div className="space-y-1.5 mt-1">
+                      {faseAtualE.entregas.map(e => (
+                        <div key={e.id} className="flex items-center gap-2">
+                          {e.status === "concluido"             ? <CheckCircle2 size={11} className="text-[#639922] shrink-0" /> :
+                           e.status === "aguardando_assinatura" ? <PenLine size={11} className="text-amber-500 shrink-0" /> :
+                           e.status === "em_andamento"          ? <Clock size={11} className="text-primary shrink-0" /> :
+                           <Circle size={11} className="text-border shrink-0" />}
+                          <p className="text-[11px] text-muted-foreground truncate">{e.nome}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </Card>
+          </div>
+        )
+      })() : null}
+
       {/* Status report */}
+      {empresa.novo ? (
+        <div className="grid grid-cols-4 gap-4">
+          <Card className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[180px]">
+            <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
+              <BarChart2 size={18} className="text-muted-foreground" />
+            </div>
+            <p className="text-xs font-semibold text-muted-foreground">Score de Governança</p>
+            <p className="text-[11px] text-muted-foreground">Diagnóstico não iniciado</p>
+          </Card>
+          <Card className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[180px]">
+            <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
+              <ListChecks size={18} className="text-muted-foreground" />
+            </div>
+            <p className="text-xs font-semibold text-muted-foreground">Indicadores</p>
+            <p className="text-[11px] text-muted-foreground">Nenhum indicador criado</p>
+          </Card>
+          <Card className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[180px]">
+            <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
+              <Briefcase size={18} className="text-muted-foreground" />
+            </div>
+            <p className="text-xs font-semibold text-muted-foreground">Avanço do Projeto</p>
+            <p className="text-[11px] text-muted-foreground">Nenhum projeto criado</p>
+          </Card>
+          <Card className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[180px]">
+            <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
+              <CalendarDays size={18} className="text-muted-foreground" />
+            </div>
+            <p className="text-xs font-semibold text-muted-foreground">Atividades Previstas</p>
+            <p className="text-[11px] text-muted-foreground">Configure o cronograma para ver as atividades</p>
+          </Card>
+        </div>
+      ) : (
       <div className="grid grid-cols-4 gap-4">
         <Card className="p-4 flex flex-col">
           <p className="text-sm font-semibold mb-1">Nível de Governança Atual</p>
@@ -1378,9 +1564,10 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
           </div>
         </Card>
       </div>
+      )}
 
       {/* Gantt */}
-      <CronogramaGantt />
+      {!empresa.novo && !empresa.tipoDocumentos && <CronogramaGantt />}
 
       {/* Mapa de unidades */}
       {empresa.unidades && empresa.unidades.length > 1 && (
@@ -1942,11 +2129,18 @@ function RemarcarForm({
 
 function CronogramaTab() {
   const { toast } = useToast()
+  const params = useParams()
+  const empresaId = String(params.id)
+  const empresaAtual = empresasData[empresaId]
+  const isNova = empresaAtual?.novo === true
+
   // Cada projeto da empresa tem seu próprio cronograma (fases + atividades).
   // O projeto "Diagnóstico de Governança Corporativa" já vem com o cronograma-modelo preenchido.
-  const [cronogramas, setCronogramas] = useState<Record<number, Fase[]>>(() => ({
-    [projetos[0].id]: fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: a.adendos.map(ad => ({ ...ad })) })) })),
-  }))
+  const [cronogramas, setCronogramas] = useState<Record<number, Fase[]>>(() => (
+    isNova ? {} : {
+      [projetos[0].id]: fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: a.adendos.map(ad => ({ ...ad })) })) })),
+    }
+  ))
   const [projetoId, setProjetoId] = useState<number>(projetos[0].id)
   const fases = cronogramas[projetoId] ?? []
   const setFases = (updater: Fase[] | ((prev: Fase[]) => Fase[])) => {
@@ -2048,6 +2242,33 @@ function CronogramaTab() {
     `https://outlook.office.com/calendar/0/deeplink/compose?subject=${encodeURIComponent(r.titulo)}&body=${encodeURIComponent(`Participantes: ${r.participantes}`)}&path=/calendar/action/compose&rru=addevent`
 
   const projetoAtivo = projetos.find(p => p.id === projetoId)
+
+  if (isNova) {
+    return (
+      <div className="p-5 flex flex-col items-center justify-center min-h-[400px] text-center gap-5">
+        <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center">
+          <CalendarDays size={28} className="text-muted-foreground" />
+        </div>
+        <div className="space-y-1.5 max-w-xs">
+          <p className="text-base font-semibold">Nenhum cronograma criado ainda</p>
+          <p className="text-sm text-muted-foreground">
+            Este projeto foi iniciado agora. Crie o primeiro projeto e defina as fases e atividades do cronograma.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline">
+            <FileText size={13} /> Usar modelo padrão
+          </Button>
+          <Button size="sm">
+            <Plus size={13} /> Criar do zero
+          </Button>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Comece criando um projeto na aba <span className="font-semibold">Projeto</span> e depois volte aqui para montar o cronograma.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="p-5 space-y-4">
@@ -2592,6 +2813,226 @@ function NovoProjetoEmpresaDialog({
   )
 }
 
+// ── Projeto baseado em documentos ───────────────────────────────
+function ProjetoDocumentosTab() {
+  const { toast } = useToast()
+  const [expandedFase, setExpandedFase]       = useState<number | null>(2)
+  const [expandedEntrega, setExpandedEntrega] = useState<string | null>("e3")
+  const [notificando, setNotificando]         = useState<string | null>(null)
+
+  const allEntregas           = fasesDocumentos.flatMap(f => f.entregas)
+  const concluidas            = allEntregas.filter(e => e.status === "concluido").length
+  const aguardandoAssinatura  = allEntregas.filter(e => e.status === "aguardando_assinatura").length
+  const faseAtual             = fasesDocumentos.find(f => f.status === "em_andamento") ?? fasesDocumentos[0]
+
+  function tipoIcon(tipo: EntregaTipo) {
+    if (tipo === "assinatura") return <PenLine size={12} className="text-[#534AB7]" />
+    if (tipo === "ata")        return <ScrollText size={12} className="text-[#003D66]" />
+    return <FileText size={12} className="text-muted-foreground" />
+  }
+
+  function entregaStatusVariant(s: EntregaStatus): "green" | "default" | "gray" | "amber" {
+    if (s === "concluido")              return "green"
+    if (s === "em_andamento")           return "default"
+    if (s === "aguardando_assinatura")  return "amber"
+    return "gray"
+  }
+
+  function faseStatusIcon(s: FaseEntregas["status"]) {
+    if (s === "concluido")    return <CheckCircle2 size={15} className="text-[#639922]" />
+    if (s === "em_andamento") return <Clock size={15} className="text-primary" />
+    return <Circle size={15} className="text-border" />
+  }
+
+  return (
+    <div className="p-5 space-y-4">
+      {/* Sumário */}
+      <div className="grid grid-cols-3 gap-3">
+        <Card className="p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2">Progresso geral</p>
+          <p className="text-2xl font-bold leading-none">{concluidas}<span className="text-sm text-muted-foreground font-normal"> / {allEntregas.length} entregas</span></p>
+          <div className="mt-3 h-1.5 rounded-full bg-secondary overflow-hidden">
+            <div className="h-full rounded-full bg-[#639922] transition-all" style={{ width: `${(concluidas / allEntregas.length) * 100}%` }} />
+          </div>
+          <p className="text-[10px] text-muted-foreground mt-1">{Math.round((concluidas / allEntregas.length) * 100)}% concluído</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2">Fase atual</p>
+          <div className="flex items-center gap-2 mb-1.5">
+            <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+              <span className="text-[11px] font-bold text-primary">{faseAtual.numero}</span>
+            </div>
+            <p className="text-sm font-semibold leading-snug">{faseAtual.nome}</p>
+          </div>
+          <Badge variant="default" className="text-[10px]">Em andamento</Badge>
+        </Card>
+        <Card className={`p-4 ${aguardandoAssinatura > 0 ? "border-amber-200 bg-amber-50/40" : ""}`}>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2">Aguardando assinatura</p>
+          <p className="text-2xl font-bold leading-none text-amber-600">{aguardandoAssinatura}</p>
+          <p className="text-xs text-amber-700 mt-1">documento{aguardandoAssinatura !== 1 ? "s" : ""} pendente{aguardandoAssinatura !== 1 ? "s" : ""}</p>
+          {aguardandoAssinatura > 0 && (
+            <button
+              className="text-[10px] text-primary hover:underline mt-2"
+              onClick={() => { setExpandedFase(2); setExpandedEntrega("e3") }}
+            >
+              Ver detalhes →
+            </button>
+          )}
+        </Card>
+      </div>
+
+      {/* Fases */}
+      <div className="space-y-3">
+        {fasesDocumentos.map((fase) => {
+          const isOpen = expandedFase === fase.numero
+          return (
+            <Card key={fase.numero} className="overflow-hidden">
+              <button
+                onClick={() => setExpandedFase(isOpen ? null : fase.numero)}
+                className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-secondary/20 transition-colors"
+              >
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold
+                  ${fase.status === "concluido"    ? "bg-[#E8F5D6] text-[#3B6D11]" :
+                    fase.status === "em_andamento" ? "bg-primary/10 text-primary" :
+                    "bg-secondary text-muted-foreground"}`}
+                >
+                  {fase.numero}
+                </div>
+                <div className="flex-1 text-left min-w-0">
+                  <p className="text-sm font-semibold">{fase.nome}</p>
+                  <p className="text-[11px] text-muted-foreground">{fase.entregas.length} entrega{fase.entregas.length !== 1 ? "s" : ""}</p>
+                </div>
+                {faseStatusIcon(fase.status)}
+                <Badge
+                  variant={fase.status === "concluido" ? "green" : fase.status === "em_andamento" ? "default" : "gray"}
+                  className="text-[10px] shrink-0"
+                >
+                  {fase.status === "concluido" ? "Concluída" : fase.status === "em_andamento" ? "Em andamento" : "Pendente"}
+                </Badge>
+                <ChevronDown size={14} className={`text-muted-foreground shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+              </button>
+
+              {isOpen && (
+                <div className="border-t border-border divide-y divide-border">
+                  {fase.entregas.map((entrega) => {
+                    const isEntregaOpen = expandedEntrega === entrega.id
+                    return (
+                      <div key={entrega.id}>
+                        <div
+                          className="flex items-start gap-3 px-5 py-3.5 hover:bg-secondary/10 cursor-pointer transition-colors"
+                          onClick={() => setExpandedEntrega(isEntregaOpen ? null : entrega.id)}
+                        >
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5
+                            ${entrega.tipo === "assinatura" ? "bg-[#F4F3FE]" : entrega.tipo === "ata" ? "bg-[#EFF5FA]" : "bg-secondary/60"}`}
+                          >
+                            {tipoIcon(entrega.tipo)}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[12px] font-medium leading-snug">{entrega.nome}</p>
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                              <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md border
+                                ${entrega.tipo === "assinatura" ? "border-[#CECBF6] text-[#534AB7] bg-[#F4F3FE]" :
+                                  entrega.tipo === "ata"        ? "border-[#C5D8E8] text-[#003D66] bg-[#EFF5FA]" :
+                                  "border-border text-muted-foreground bg-secondary/40"}`}
+                              >
+                                {ENTREGA_TIPO_LABEL[entrega.tipo]}
+                              </span>
+                              <Badge variant={entregaStatusVariant(entrega.status)} className="text-[10px]">
+                                {ENTREGA_STATUS_LABEL[entrega.status]}
+                              </Badge>
+                              {entrega.dataEntrega && (
+                                <span className="text-[10px] text-muted-foreground">{entrega.dataEntrega}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                            {entrega.status === "concluido" && (
+                              <Button size="sm" variant="ghost" className="h-7 text-[11px] gap-1 px-2"><Eye size={11} /> Ver</Button>
+                            )}
+                            {(entrega.status === "em_andamento" || entrega.status === "pendente") && (
+                              <Button size="sm" variant="outline" className="h-7 text-[11px] gap-1 px-2">
+                                <Upload size={11} /> Upload
+                              </Button>
+                            )}
+                            {entrega.status === "aguardando_assinatura" && (
+                              <Button size="sm" variant="ghost" className="h-7 text-[11px] gap-1 px-2"><Eye size={11} /> Ver doc</Button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Expanded: descrição + assinantes */}
+                        {isEntregaOpen && (entrega.assinantes || entrega.descricao) && (
+                          <div className="mx-5 mb-3 rounded-lg border border-border bg-secondary/20 p-4 space-y-3">
+                            {entrega.descricao && (
+                              <p className="text-[11px] text-muted-foreground">{entrega.descricao}</p>
+                            )}
+                            {entrega.assinantes && (
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2.5">Signatários</p>
+                                <div className="space-y-2.5">
+                                  {entrega.assinantes.map((a, i) => (
+                                    <div key={i} className="flex items-center justify-between">
+                                      <div className="flex items-center gap-2.5">
+                                        <div className="w-7 h-7 rounded-full bg-secondary flex items-center justify-center shrink-0">
+                                          <span className="text-[9px] font-bold text-secondary-foreground">{initials(a.nome)}</span>
+                                        </div>
+                                        <div>
+                                          <p className="text-[11px] font-semibold">{a.nome}</p>
+                                          <p className="text-[10px] text-muted-foreground">{a.cargo}</p>
+                                        </div>
+                                      </div>
+                                      {a.assinado ? (
+                                        <div className="flex items-center gap-1.5 text-[#639922]">
+                                          <CheckCircle2 size={13} />
+                                          <span className="text-[11px]">Assinado{a.data ? ` · ${a.data}` : ""}</span>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center gap-2">
+                                          <div className="flex items-center gap-1 text-amber-600">
+                                            <Clock size={12} />
+                                            <span className="text-[11px]">Pendente</span>
+                                          </div>
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-6 text-[10px] px-2 gap-1"
+                                            onClick={(e) => { e.stopPropagation(); setNotificando(a.nome) }}
+                                          >
+                                            <Bell size={10} /> Notificar
+                                          </Button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </Card>
+          )
+        })}
+      </div>
+
+      <ConfirmDialog
+        open={!!notificando}
+        onOpenChange={(open) => { if (!open) setNotificando(null) }}
+        title={`Notificar ${notificando}?`}
+        description={`Será enviado um lembrete para ${notificando} assinar o documento pendente.`}
+        onConfirm={() => {
+          toast({ title: "Notificação enviada", description: `${notificando} foi notificado para assinar.`, variant: "info" })
+          setNotificando(null)
+        }}
+      />
+    </div>
+  )
+}
+
 // ── Main ────────────────────────────────────────────────────────
 export default function EmpresaDetailPage() {
   const params  = useParams()
@@ -2653,7 +3094,7 @@ export default function EmpresaDetailPage() {
           <TabsTrigger value="usuarios"><Users />Usuários</TabsTrigger>
         </TabsList>
         <TabsContent value="visao"><VisaoGeral empresa={empresa} /></TabsContent>
-        <TabsContent value="projeto"><ProjetoTab /></TabsContent>
+        <TabsContent value="projeto">{empresa.tipoDocumentos ? <ProjetoDocumentosTab /> : <ProjetoTab />}</TabsContent>
         <TabsContent value="cronograma"><CronogramaTab /></TabsContent>
         <TabsContent value="usuarios"><UsuariosTab /></TabsContent>
       </Tabs>

@@ -10,11 +10,12 @@ import { ArrowUpRight, Download, ListChecks, Send } from "lucide-react"
 import Link from "next/link"
 
 export const projetos = [
-  { id: 1, empresa: "Plantar Agro", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 60, respondentes: "3/5", prazo: "06/06 · 1d", prazoUrgente: true, status: "Em andamento", statusVariant: "green" as const },
-  { id: 7, empresa: "Casa China", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 100, respondentes: "5/5", prazo: "08/06 · 3d", prazoUrgente: false, status: "Aguardando análise", statusVariant: "default" as const },
-  { id: 8, empresa: "Família Bezerra", indicador: "Prontidão Sucessor", consultor: "Paulo", pct: 0, respondentes: "0/4", prazo: "20/06 · 15d", prazoUrgente: false, status: "Convites enviados", statusVariant: "amber" as const },
-  { id: 9, empresa: "Grupo Tavares", indicador: "Maturidade de Gov.", consultor: "Bruna", pct: 33, respondentes: "2/6", prazo: "30/06 · 25d", prazoUrgente: false, status: "Em andamento", statusVariant: "green" as const },
-  { id: 10, empresa: "NH Agropecuária", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 0, respondentes: "0/8", prazo: "15/07 · 40d", prazoUrgente: false, status: "Aguardando início", statusVariant: "gray" as const },
+  { id: 1,  empresa: "Plantar Agro",    atividade: "Indicador de Governança", consultor: "Júlia", pct: 60,  progresso: "3/5",        prazo: "06/06 · 1d",  prazoUrgente: true,  status: "Em andamento",        statusVariant: "green"   as const },
+  { id: 7,  empresa: "Casa China",      atividade: "Indicador de ESG",        consultor: "Júlia", pct: 100, progresso: "5/5",        prazo: "08/06 · 3d",  prazoUrgente: false, status: "Aguardando análise",  statusVariant: "default" as const },
+  { id: 8,  empresa: "Família Bezerra", atividade: "Indicador de Sucessão",   consultor: "Paulo", pct: 0,   progresso: "0/4",        prazo: "20/06 · 15d", prazoUrgente: false, status: "Convites enviados",   statusVariant: "amber"   as const },
+  { id: 9,  empresa: "Grupo Tavares",   atividade: "Assessment",              consultor: "Bruna", pct: 33,  progresso: "1/3",        prazo: "30/06 · 25d", prazoUrgente: false, status: "Em andamento",        statusVariant: "green"   as const },
+  { id: 10, empresa: "NH Agropecuária", atividade: "Assinatura de documento", consultor: "Júlia", pct: 0,   progresso: "2 pendentes",prazo: "15/07 · 40d", prazoUrgente: false, status: "Aguardando assinatura",statusVariant: "amber"  as const },
+  { id: 2,  empresa: "TechBr Soluções", atividade: "PDI",                     consultor: "Paulo", pct: 0,   progresso: "—",          prazo: "01/08 · 45d", prazoUrgente: false, status: "Aguardando início",   statusVariant: "gray"    as const },
 ]
 
 const detalhesPorEmpresa: Record<string, { nome: string; role: string; status: string; statusVariant: "green" | "amber" | "blue" | "gray" }[]> = {
@@ -49,8 +50,8 @@ export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFil
   }
 
   const handleExportar = () => {
-    const header = ["Empresa", "Indicador", "Consultor", "Progresso", "Respondentes", "Prazo", "Status"]
-    const rows = projetosFiltrados.map((p) => [p.empresa, p.indicador, p.consultor, `${p.pct}%`, p.respondentes, p.prazo, p.status])
+    const header = ["Empresa", "Atividade", "Consultor", "Progresso", "Detalhe", "Prazo", "Status"]
+    const rows = projetosFiltrados.map((p) => [p.empresa, p.atividade, p.consultor, `${p.pct}%`, p.progresso, p.prazo, p.status])
     const csv = [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
     const url = URL.createObjectURL(blob)
@@ -104,7 +105,7 @@ export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFil
               <th className="px-4 py-2 w-8">
                 <input type="checkbox" checked={selecionados.length === projetosFiltrados.length && projetosFiltrados.length > 0} onChange={toggleAll} className="accent-[#534AB7]" />
               </th>
-              {["Empresa", "Indicador", "Consultor", "Progresso", "Prazo", "Status", "Ação"].map((h) => (
+              {["Empresa", "Atividade", "Consultor", "Progresso", "Prazo", "Status", "Ação"].map((h) => (
                 <th key={h} className="text-left px-4 py-2 text-[11px] font-bold text-muted-foreground uppercase tracking-wide">{h}</th>
               ))}
             </tr>
@@ -113,14 +114,21 @@ export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFil
             {projetosFiltrados.map((p) => (
               <tr
                 key={p.empresa}
-                onClick={() => setDetalheEmpresa(p.empresa)}
-                className={`border-b border-border last:border-b-0 hover:bg-accent/30 transition-colors duration-100 cursor-pointer ${detalheAtual === p.empresa ? "bg-accent/40" : ""}`}
+                onClick={() => { setDetalheEmpresa(p.empresa); router.push(`/empresas/${p.id}`) }}
+                className={`group border-b border-border last:border-b-0 cursor-pointer
+                  transition-all duration-150 ease-out
+                  hover:translate-x-0.5 hover:shadow-sm hover:bg-[#F5F3FF]/50 hover:border-[#CECBF6]
+                  ${detalheAtual === p.empresa ? "bg-accent/40" : ""}`}
               >
                 <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={selecionados.includes(p.empresa)} onChange={() => toggle(p.empresa)} className="accent-[#534AB7]" />
                 </td>
-                <td className="px-4 py-3.5 font-semibold text-foreground">{p.empresa}</td>
-                <td className="px-4 py-3.5 text-muted-foreground">{p.indicador}</td>
+                <td className="px-4 py-3.5 font-semibold text-foreground">
+                  <div className="flex items-center gap-2">
+                    {p.empresa}
+                  </div>
+                </td>
+                <td className="px-4 py-3.5 text-muted-foreground">{p.atividade}</td>
                 <td className="px-4 py-3.5 text-muted-foreground">{p.consultor}</td>
                 <td className="px-4 py-3.5">
                   <div className="flex items-center gap-2">
@@ -130,7 +138,7 @@ export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFil
                         style={{ width: `${p.pct}%`, background: p.pct === 100 ? "var(--color-success)" : "var(--primary)" }}
                       />
                     </div>
-                    <span className="text-muted-foreground">{p.respondentes}</span>
+                    <span className="text-muted-foreground">{p.progresso}</span>
                   </div>
                 </td>
                 <td className={`px-4 py-3.5 font-medium ${p.prazoUrgente ? "text-danger" : "text-muted-foreground"}`}>{p.prazo}</td>
@@ -138,9 +146,13 @@ export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFil
                 <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                   {p.status === "Aguardando análise"
                     ? <Button variant="default" size="sm" className="h-6 text-[11px] px-2" onClick={() => router.push("/analise/resultados")}>Ver resultado</Button>
-                    : p.respondentes.startsWith("0/")
-                      ? <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Enviar convites</Button>
-                      : <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Reenviar lembrete</Button>
+                    : p.status === "Aguardando assinatura"
+                      ? <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Notificar signatário</Button>
+                      : p.status === "Aguardando início"
+                        ? <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Iniciar</Button>
+                        : p.progresso.startsWith("0/")
+                          ? <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Enviar convites</Button>
+                          : <Button variant="secondary" size="sm" className="h-6 text-[11px] px-2" onClick={() => handleReenviarUm(p.empresa)}>Reenviar lembrete</Button>
                   }
                 </td>
               </tr>
