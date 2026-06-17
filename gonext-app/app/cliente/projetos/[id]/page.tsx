@@ -14,13 +14,14 @@ import { PageTabs as Tabs, PageTabsList as TabsList, PageTabsTrigger as TabsTrig
 import { GanttChart } from "@/components/charts/gantt-chart"
 import {
   ChevronLeft, ClipboardList, FileText, Download, CheckCircle2, Clock, CalendarClock,
-  ChevronDown, ChevronRight,
+  ChevronDown, LayoutDashboard, PackageCheck, AlertCircle,
 } from "lucide-react"
 import { PROJETOS_CLIENTE, type FormularioCliente } from "@/lib/projetos-cliente"
 import {
   GANTT_CRONOGRAMA, MESES, ANO_BOUNDARIES, HOJE_IDX, HISTORICO_ATIVIDADES,
 } from "@/lib/cronograma-cliente"
 import { AtividadePanel } from "@/components/cronograma/atividade-panel"
+import { PlanoFases, type FasePlano } from "@/components/cronograma/plano-fases"
 
 const ESCALA = ["Não atende", "Atende parcialmente", "Atende", "Atende totalmente"]
 
@@ -103,6 +104,48 @@ export default function ClienteProjetoDetailPage() {
 
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
 
+  // ── Fases do Plano de Trabalho (compartilhadas entre Visão Geral e Cronograma) ──
+  const fasesCliente: FasePlano[] = [
+    { numero: 1, nome: "Diagnóstico", status: "concluido",
+      entregas: [
+        { nome: "Diagnóstico de Governança Corporativa", tipo: "documento", status: "concluido" },
+        { nome: "Ata — Alinhamento de Expectativas e Customização do Projeto", tipo: "ata", status: "concluido" },
+      ],
+    },
+    { numero: 2, nome: "Instrumentos da Governança", status: "em_andamento",
+      entregas: [
+        { nome: "PDGC — Protocolo Geral de Governança", tipo: "assinatura", status: "aguardando_assinatura" },
+        { nome: "Regimento Interno do CAD", tipo: "documento", status: "em_andamento" },
+      ],
+    },
+    { numero: 3, nome: "Conselho de Administração", status: "pendente",
+      entregas: [
+        { nome: "Sumário Executivo e Calendário Anual", tipo: "documento", status: "pendente" },
+        { nome: "Agenda Anual do Conselho", tipo: "documento", status: "pendente" },
+        { nome: "Dinâmica de Reuniões — Reunião Modelo", tipo: "documento", status: "pendente" },
+      ],
+    },
+    { numero: 4, nome: "Sucessão", status: "pendente",
+      entregas: [
+        { nome: "Assessment e PDI dos Herdeiros e Sucessores", tipo: "documento", status: "pendente" },
+        { nome: "Ata — Modelagem do Processo Sucessório", tipo: "ata", status: "pendente" },
+      ],
+    },
+    { numero: 5, nome: "Acompanhamento", status: "pendente",
+      entregas: [
+        { nome: "Atas das Reuniões do Conselho", tipo: "ata", status: "pendente" },
+        { nome: "Sistemática de Implementação do Conselho", tipo: "documento", status: "pendente" },
+        { nome: "Relatório de Performance e Metas Econômico-Financeiras", tipo: "documento", status: "pendente" },
+      ],
+    },
+  ]
+
+  const formulariosPendentes = projeto.formularios.filter((f) => !respondidos.has(f.id))
+  const formulariosConcluidos = projeto.formularios.filter((f) => respondidos.has(f.id))
+  const entregasConcluidas = fasesCliente.flatMap((fase) =>
+    fase.entregas.filter((e) => e.status === "concluido")
+  )
+
   const atividadeSelecionada = selectedRowId
     ? HISTORICO_ATIVIDADES.find((a) => a.id === selectedRowId) ?? null
     : null
@@ -144,12 +187,146 @@ export default function ClienteProjetoDetailPage() {
       </div>
 
       {/* ── Tabs ────────────────────────────────────────────────── */}
-      <Tabs defaultValue="formularios" className="flex flex-col flex-1 overflow-hidden">
+      <Tabs defaultValue="visao-geral" className="flex flex-col flex-1 overflow-hidden">
         <TabsList>
+          <TabsTrigger value="visao-geral"><LayoutDashboard />Visão Geral</TabsTrigger>
           <TabsTrigger value="formularios"><ClipboardList />Formulários</TabsTrigger>
           <TabsTrigger value="documentos"><FileText />Documentos</TabsTrigger>
           <TabsTrigger value="cronograma"><CalendarClock />Cronograma</TabsTrigger>
         </TabsList>
+
+        {/* ── Visão Geral ─────────────────────────────────────── */}
+        <TabsContent value="visao-geral">
+          <div className="p-5 space-y-6">
+
+            {/* Barra de progresso do projeto */}
+            <div className="flex items-center gap-5">
+              <div className="flex-1">
+                <div className="flex justify-between items-baseline mb-1.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Progresso do projeto</span>
+                  <span className="text-sm font-bold text-foreground">{projeto.progresso}%</span>
+                </div>
+                <div className="h-2 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-700"
+                    style={{ width: `${projeto.progresso}%` }}
+                  />
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Prazo</p>
+                <p className="text-sm font-semibold">{projeto.prazo}</p>
+              </div>
+            </div>
+
+            {/* O que você precisa fazer */}
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <AlertCircle size={13} className="text-amber-500 shrink-0" />
+                <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">O que você precisa fazer</h3>
+              </div>
+              {formulariosPendentes.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-muted/10 px-5 py-5 flex items-center gap-3">
+                  <CheckCircle2 size={16} className="text-[#639922] shrink-0" />
+                  <p className="text-sm text-muted-foreground">Tudo em dia! Nenhum formulário pendente.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {formulariosPendentes.map((f) => (
+                    <Card key={f.id} className="overflow-hidden">
+                      <div className="flex items-center gap-3 px-4 py-3.5">
+                        <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
+                          <ClipboardList size={14} className="text-amber-600" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-semibold truncate">{f.nome}</p>
+                          <p className="text-[11px] text-muted-foreground">{f.descricao}</p>
+                        </div>
+                        <Badge variant="amber" className="shrink-0 text-[10px]">
+                          <Clock size={10} />Pendente
+                        </Badge>
+                        <Button size="sm" onClick={() => abrirFormulario(f)}>Responder</Button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Andamento do Projeto */}
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <CalendarClock size={13} className="text-[#534AB7] shrink-0" />
+                <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Andamento do Projeto</h3>
+              </div>
+              <Card className="p-4">
+                <PlanoFases fases={fasesCliente} />
+              </Card>
+            </div>
+
+            {/* O que já foi entregue */}
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <PackageCheck size={13} className="text-[#639922] shrink-0" />
+                <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">O que já foi entregue</h3>
+              </div>
+              {entregasConcluidas.length === 0 && projeto.documentos.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-muted/10 px-5 py-5">
+                  <p className="text-sm text-muted-foreground text-center">Nenhuma entrega concluída ainda.</p>
+                </div>
+              ) : (
+                <Card className="overflow-hidden">
+                  <div className="divide-y divide-border">
+                    {/* Entregas concluídas das fases */}
+                    {entregasConcluidas.map((e, i) => (
+                      <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#E8F5D6] border border-[#B7DCA0] flex items-center justify-center shrink-0">
+                          <CheckCircle2 size={14} className="text-[#639922]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-medium truncate">{e.nome}</p>
+                          <p className="text-[11px] text-muted-foreground capitalize">{e.tipo ?? "Documento"}</p>
+                        </div>
+                        <Badge variant="green" className="text-[10px] shrink-0">
+                          <CheckCircle2 size={10} />Concluído
+                        </Badge>
+                      </div>
+                    ))}
+                    {/* Documentos disponíveis */}
+                    {projeto.documentos.map((d) => (
+                      <div key={d.nome} className="flex items-center gap-3 px-4 py-3.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#E6F1FB] border border-blue-100 flex items-center justify-center shrink-0">
+                          <FileText size={14} className="text-[#185FA5]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-medium truncate">{d.nome}</p>
+                          <p className="text-[11px] text-muted-foreground">{d.tamanho} · {d.data}</p>
+                        </div>
+                        <Button size="sm" variant="outline"><Download size={13} />Baixar</Button>
+                      </div>
+                    ))}
+                    {/* Formulários respondidos */}
+                    {formulariosConcluidos.map((f) => (
+                      <div key={f.id} className="flex items-center gap-3 px-4 py-3.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#EEEDFE] border border-[#CECBF6] flex items-center justify-center shrink-0">
+                          <ClipboardList size={14} className="text-[#534AB7]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-medium truncate">{f.nome}</p>
+                          <p className="text-[11px] text-muted-foreground">{f.descricao}</p>
+                        </div>
+                        <Badge variant="green" className="text-[10px] shrink-0">
+                          <CheckCircle2 size={10} />Respondido
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </div>
+
+          </div>
+        </TabsContent>
 
         {/* ── Formulários ─────────────────────────────────────── */}
         <TabsContent value="formularios">
@@ -237,7 +414,7 @@ export default function ClienteProjetoDetailPage() {
 
         {/* ── Documentos ──────────────────────────────────────── */}
         <TabsContent value="documentos">
-          <div className="p-5 max-w-2xl">
+          <div className="p-5">
             <Card className="overflow-hidden">
               <div className="divide-y divide-border">
                 {projeto.documentos.map((d) => (
@@ -263,6 +440,12 @@ export default function ClienteProjetoDetailPage() {
         {/* ── Cronograma ──────────────────────────────────────── */}
         <TabsContent value="cronograma" className="flex flex-col overflow-hidden p-0">
           <div className="flex-1 overflow-y-auto">
+
+            {/* Plano de Trabalho — fases */}
+            <div className="px-5 pt-5 pb-3">
+              <PlanoFases fases={fasesCliente} />
+            </div>
+
             {/* Instrução */}
             <div className="px-5 py-3 border-b border-border bg-muted/20 flex items-center gap-2">
               <CalendarClock size={13} className="text-muted-foreground shrink-0" />

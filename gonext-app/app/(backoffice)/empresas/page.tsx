@@ -277,21 +277,13 @@ export default function EmpresasPage() {
 
   return (
     <>
-      <Topbar
-        search
-
-        actions={
-          <Button size="sm" onClick={handleNovaEmpresa}>
-            <Plus size={13} /> Nova Empresa
-          </Button>
-        }
-      />
+      <Topbar search />
 
       <PageHeader
         title="Empresas"
         description="Acompanhe as empresas atendidas, seus projetos em andamento e o score de governança."
       >
-        {/* Search + count */}
+        {/* Search + count + nova empresa */}
         <div className="flex items-center justify-between mb-3">
           <div className="relative">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
@@ -302,9 +294,14 @@ export default function EmpresasPage() {
               className="pl-8 h-8 text-xs border-border bg-white w-72"
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            {filtered.length} empresa{filtered.length !== 1 ? "s" : ""} ativa{filtered.length !== 1 ? "s" : ""}
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-muted-foreground">
+              {filtered.length} empresa{filtered.length !== 1 ? "s" : ""} ativa{filtered.length !== 1 ? "s" : ""}
+            </p>
+            <Button size="sm" onClick={handleNovaEmpresa}>
+              <Plus size={13} /> Nova Empresa
+            </Button>
+          </div>
         </div>
 
         {/* Filtros */}

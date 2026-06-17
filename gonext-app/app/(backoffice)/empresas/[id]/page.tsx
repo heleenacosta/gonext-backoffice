@@ -29,6 +29,7 @@ import { CronogramaGantt } from "@/components/cronograma-gantt"
 import {
   type Atividade, type Fase, fasesIniciais,
 } from "@/lib/cronograma"
+import { PlanoFases, type FasePlano } from "@/components/cronograma/plano-fases"
 
 // ── Mock data ──────────────────────────────────────────────────
 type Unidade = { uf: string; nome: string; score: number }
@@ -2270,26 +2271,51 @@ function CronogramaTab() {
     )
   }
 
+  const isTipoDocumentos = empresaAtual?.tipoDocumentos === true
+
+  const fasesPlano: FasePlano[] = isTipoDocumentos
+    ? fasesDocumentos.map((f) => ({
+        numero: f.numero, nome: f.nome, status: f.status,
+        entregas: f.entregas.map((e) => ({ nome: e.nome, tipo: e.tipo, status: e.status })),
+      }))
+    : [
+        { numero: 1, nome: "Diagnóstico", status: "concluido",
+          entregas: [
+            { nome: "Diagnóstico de Governança Corporativa", tipo: "documento" as const, status: "concluido" as const },
+            { nome: "Ata — Alinhamento de Expectativas", tipo: "ata" as const, status: "concluido" as const },
+          ],
+        },
+        { numero: 2, nome: "Instrumentos da Governança", status: "em_andamento",
+          entregas: [
+            { nome: "PDGC — Protocolo Geral de Governança", tipo: "assinatura" as const, status: "aguardando_assinatura" as const },
+            { nome: "Regimento Interno do CAD", tipo: "documento" as const, status: "em_andamento" as const },
+          ],
+        },
+        { numero: 3, nome: "Conselho de Administração", status: "pendente",
+          entregas: [
+            { nome: "Sumário Executivo e Calendário Anual", tipo: "documento" as const, status: "pendente" as const },
+            { nome: "Agenda Anual do Conselho", tipo: "documento" as const, status: "pendente" as const },
+          ],
+        },
+        { numero: 4, nome: "Sucessão", status: "pendente",
+          entregas: [
+            { nome: "Assessment e PDI dos Herdeiros", tipo: "documento" as const, status: "pendente" as const },
+            { nome: "Ata — Modelagem do Processo Sucessório", tipo: "ata" as const, status: "pendente" as const },
+          ],
+        },
+        { numero: 5, nome: "Acompanhamento", status: "pendente",
+          entregas: [
+            { nome: "Atas das Reuniões do Conselho", tipo: "ata" as const, status: "pendente" as const },
+            { nome: "Relatório de Performance e Metas", tipo: "documento" as const, status: "pendente" as const },
+          ],
+        },
+      ]
+
   return (
     <div className="p-5 space-y-4">
-      {/* Vínculo com o projeto */}
-      <Card className="px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold shrink-0">Cronograma vinculado ao projeto:</span>
-          <Select value={String(projetoId)} onValueChange={(v) => setProjetoId(Number(v))}>
-            <SelectTrigger className="w-64" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {projetos.map(p => (
-                <SelectItem key={p.id} value={String(p.id)}>{p.nome}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {projetoAtivo && (
-          <Badge variant={statusVariant(projetoAtivo.status)} className="text-[10px]">{statusLabel(projetoAtivo.status)}</Badge>
-        )}
+      {/* Plano de Trabalho — fases e entregáveis */}
+      <Card className="p-5">
+        <PlanoFases fases={fasesPlano} />
       </Card>
 
       {/* Fases e atividades */}

@@ -357,15 +357,14 @@ function PerguntaNode({ id, data, selected }: NodeProps<PerguntaNodeT>) {
 
       <div className="border-t border-[#F0F0F4] px-3 py-2.5" style={{ paddingTop: NOVO_OPT_PAD, paddingBottom: NOVO_OPT_PAD }}>
         {data.opcoes.map((o, i) => {
+          const isNaoSeAplica = o.label === "Não se aplica"
           const sourceHandle = `opt-${o.id}`
-          const rota = actions.edges.find((e) => e.source === id && e.sourceHandle === sourceHandle)
+          const rota = isNaoSeAplica ? actions.edges.find((e) => e.source === id && e.sourceHandle === sourceHandle) : undefined
           const temCondicao = !!rota
           const destinoFim = rota?.target === "fim"
           return (
           <div
             key={o.id}
-            draggable
-            onDragStart={(e) => { e.stopPropagation(); setDragOptId(o.id) }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
@@ -377,33 +376,39 @@ function PerguntaNode({ id, data, selected }: NodeProps<PerguntaNodeT>) {
               }
               setDragOptId(null)
             }}
-            onDragEnd={() => setDragOptId(null)}
-            className={`nodrag flex items-center justify-between gap-2 relative rounded ${dragOptId === o.id ? "opacity-40" : ""}`}
-            style={{ height: NOVO_OPT_H }}
+            className={`nodrag flex items-center gap-2 rounded ${dragOptId === o.id ? "opacity-40" : ""}`}
+            style={{ height: NOVO_OPT_H, position: "relative" }}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-neutral-400 hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0" title="Arraste para reordenar">
-                <GripVertical size={11} />
-              </span>
-              <div className="w-3.5 h-3.5 rounded-full border-2 border-border shrink-0" />
-              <span className="text-[11px] text-muted-foreground truncate">{o.label}</span>
-              {temCondicao && (
-                <span
-                  className={`flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.5 rounded shrink-0 ${
-                    destinoFim ? "text-[#639922] bg-[#EAF3DE]" : "text-[#A87FE0] bg-[#F4EEFE]"
-                  }`}
-                  title={destinoFim ? "Esta resposta encerra o questionário" : "Esta resposta desvia o fluxo (regra condicional)"}
-                >
-                  {destinoFim ? <Ban size={9} /> : <SkipForward size={9} />} se
-                </span>
-              )}
-            </div>
-            <Handle
-              type="source" position={Position.Right} id={sourceHandle}
-              style={{ top: NOVO_HEADER_H + NOVO_TEXTO_H + NOVO_OPT_PAD + i * NOVO_OPT_H + NOVO_OPT_H / 2 }}
-              className={`!w-3.5 !h-3.5 !bg-white !border-2 ${temCondicao ? "!border-[#A87FE0]" : "!border-border"}`}
-              title="Arraste para conectar esta opção (regra condicional)"
-            />
+            <span
+              draggable
+              onDragStart={(e) => { e.stopPropagation(); setDragOptId(o.id) }}
+              onDragEnd={() => setDragOptId(null)}
+              className="text-neutral-400 hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"
+              title="Arraste para reordenar"
+            >
+              <GripVertical size={11} />
+            </span>
+            <div className="w-3.5 h-3.5 rounded-full border-2 border-border shrink-0" />
+            <span className={`text-[11px] truncate flex-1 ${isNaoSeAplica ? "text-muted-foreground/60 italic" : "text-muted-foreground"}`}>{o.label}</span>
+            {isNaoSeAplica && (
+              <>
+                {temCondicao && (
+                  <span
+                    className={`flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.5 rounded shrink-0 ${
+                      destinoFim ? "text-[#639922] bg-[#EAF3DE]" : "text-[#A87FE0] bg-[#F4EEFE]"
+                    }`}
+                    title={destinoFim ? "Esta resposta encerra o questionário" : "Esta resposta desvia o fluxo (caminho alternativo)"}
+                  >
+                    {destinoFim ? <Ban size={9} /> : <SkipForward size={9} />} se
+                  </span>
+                )}
+                <Handle
+                  type="source" position={Position.Right} id={sourceHandle}
+                  className={`!w-3.5 !h-3.5 !bg-white !border-2 ${temCondicao ? "!border-[#A87FE0]" : "!border-[#C5C0F0]"}`}
+                  title="Arraste para criar um caminho alternativo para 'Não se aplica'"
+                />
+              </>
+            )}
           </div>
           )
         })}
@@ -893,42 +898,47 @@ function DrawerBloco({
             <label className="text-[11px] font-semibold text-muted-foreground">Respostas</label>
           </div>
           <p className="text-[10px] text-muted-foreground mb-2">
-            Por padrão, todas as opções seguem para a saída padrão (o conector roxo do card). Use &quot;Se essa resposta for selecionada, ir para&quot; para criar uma regra
-            condicional (&quot;if&quot;) que desvia o fluxo apenas para aquela opção — você também pode arrastar o conector da opção até outro bloco ou até &quot;Fim&quot; no canvas.
+            Todas as respostas seguem o fluxo padrão. Apenas &quot;Não se aplica&quot; pode criar um caminho alternativo — use o select abaixo ou arraste o conector roxo desta opção no canvas até outro bloco ou até &quot;Fim&quot;.
           </p>
           <div className="space-y-2">
             {bloco.opcoes.map((o, i) => {
+              const isNaoSeAplica = o.label === "Não se aplica"
               const sourceHandle = `opt-${o.id}`
               const destino = destinoDaOpcao(sourceHandle)
               return (
-                <div key={o.id} className="rounded-lg border border-border bg-muted p-2.5 space-y-1.5">
-                  <Input
-                    defaultValue={o.label}
-                    className="h-7 text-xs bg-white"
-                    onBlur={(e) => {
-                      const opcoes = bloco.opcoes.map((op, oi) => (oi === i ? { ...op, label: e.target.value } : op))
-                      onUpdate({ opcoes })
-                    }}
-                  />
-                  <div className="flex items-center gap-1.5">
-                    <SkipForward size={11} className="text-[#A87FE0] shrink-0" />
-                    <label className="text-[10px] text-muted-foreground shrink-0">Se selecionada, ir para</label>
-                    <Select
-                      value={destino || "default"}
-                      onValueChange={(v) => onSetRoute(sourceHandle, v === "default" ? null : v)}
-                    >
-                      <SelectTrigger className="flex-1 min-w-0" size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="default">Fluxo padrão (próximo bloco)</SelectItem>
-                        <SelectItem value="fim">Encerrar questionário</SelectItem>
-                        {destinosDisponiveis.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>{p.data.tema} · {p.data.subtema}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                <div key={o.id} className={`rounded-lg border p-2.5 space-y-1.5 ${isNaoSeAplica ? "border-[#C5C0F0] bg-[#F9F8FF]" : "border-border bg-muted"}`}>
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full border-2 border-border shrink-0" />
+                    <Input
+                      defaultValue={o.label}
+                      className="h-7 text-xs bg-white flex-1"
+                      onBlur={(e) => {
+                        const opcoes = bloco.opcoes.map((op, oi) => (oi === i ? { ...op, label: e.target.value } : op))
+                        onUpdate({ opcoes })
+                      }}
+                    />
                   </div>
+                  {isNaoSeAplica && (
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <SkipForward size={11} className="text-[#A87FE0] shrink-0" />
+                      <label className="text-[10px] text-muted-foreground shrink-0">Se selecionada, ir para</label>
+                      <Select
+                        value={destino || "default"}
+                        onValueChange={(v) => onSetRoute(sourceHandle, v === "default" ? null : v)}
+                      >
+                        <SelectTrigger className="flex-1 min-w-0" size="sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="default">Fluxo padrão (próximo bloco)</SelectItem>
+                          <SelectItem value="fim">Encerrar questionário</SelectItem>
+                          {destinosDisponiveis.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>{p.data.tema} · {p.data.subtema}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
               )
             })}
