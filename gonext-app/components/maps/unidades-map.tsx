@@ -1,4 +1,5 @@
 "use client"
+import type { ReactNode } from "react"
 import brasilMap from "@svg-maps/brazil"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
@@ -11,20 +12,25 @@ export function UnidadesMap({
   onSelect,
   title = "Unidades",
   subtitle = "Nível de governança por unidade — clique para selecionar",
+  rightAction,
 }: {
   unidades: Unidade[]
   selected: Unidade | null
   onSelect: (u: Unidade) => void
   title?: string
   subtitle?: string
+  rightAction?: ReactNode
 }) {
   const byUf = new Map(unidades.map((u) => [u.uf.toLowerCase(), u]))
 
   return (
     <Card className="overflow-hidden">
-      <div className="px-5 py-3 border-b border-border">
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>
+      <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+        <div>
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>
+        </div>
+        {rightAction}
       </div>
       <div className="p-5 grid grid-cols-2 gap-6 items-center">
         <div className="mx-auto w-full max-w-[260px]">

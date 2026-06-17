@@ -22,24 +22,15 @@ import {
   Plus, UserPlus, Bell, FileText, ChevronLeft,
   CheckCircle2, Clock, Paperclip, BarChart2, Calendar, Users,
   LayoutDashboard, Briefcase, ListChecks, Sparkles, Star, MessageSquare, ChevronDown,
-  CalendarDays, Circle, Video, Pencil, Trash2, MapPin, Link2,
+  CalendarDays, Circle, Video, Pencil, Trash2, MapPin, Link2, Eye,
 } from "lucide-react"
+import { CronogramaGantt } from "@/components/cronograma-gantt"
+import {
+  type Atividade, type Fase, fasesIniciais,
+} from "@/lib/cronograma"
 
 // ── Mock data ──────────────────────────────────────────────────
 type Unidade = { uf: string; nome: string; score: number }
-
-// ── Cronograma: tipos ────────────────────────────────────────────
-type Adendo = { inicio: string; fim: string; motivo: string; data: string }
-type Atividade = {
-  id: string
-  nome: string
-  inicio: string
-  fim: string
-  concluida: boolean
-  comentario?: string
-  adendos: Adendo[]
-}
-type Fase = { id: string; nome: string; atividades: Atividade[] }
 
 type ReuniaoTipo = "online" | "presencial"
 type Reuniao = {
@@ -83,7 +74,6 @@ const projetos = [
 ]
 
 const meses = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"]
-const mesIdx = (m: string) => meses.indexOf(m)
 
 const historico = [
   { nome: "Carlos Souza",    cargo: "CEO",         respondeu: true,  data: "12/05/2025" },
@@ -93,12 +83,40 @@ const historico = [
   { nome: "André Costa",     cargo: "Diretor TI",  respondeu: true,  data: "10/05/2025" },
 ]
 
+// Rastreamento de uso da plataforma pelo lado do cliente — acessos a indicadores e documentos
+type AcessoTipo = "indicador" | "documento"
+type AcessoAcao = "acessou" | "abriu" | "visualizou"
+type AcessoPlataforma = {
+  usuario: string
+  cargo: string
+  tipo: AcessoTipo
+  nome: string
+  acao: AcessoAcao
+  data: string
+  hora: string
+}
+const acessosPlataforma: AcessoPlataforma[] = [
+  { usuario: "Carlos Souza",   cargo: "CEO",        tipo: "indicador",  nome: "Avaliação de Compliance",     acao: "acessou",    data: "12/06/2026", hora: "09:14" },
+  { usuario: "Mariana Lima",   cargo: "CFO",        tipo: "documento",  nome: "Ata Reunião Maio.docx",        acao: "abriu",      data: "12/06/2026", hora: "10:02" },
+  { usuario: "André Costa",    cargo: "Diretor TI", tipo: "indicador",  nome: "Diagnóstico de Governança",    acao: "visualizou", data: "11/06/2026", hora: "16:45" },
+  { usuario: "Carlos Souza",   cargo: "CEO",        tipo: "documento",  nome: "Relatório de Compliance.pdf",  acao: "visualizou", data: "11/06/2026", hora: "14:20" },
+  { usuario: "Patrícia Mendes", cargo: "Conselheira", tipo: "indicador", nome: "Maturidade ESG",              acao: "acessou",    data: "10/06/2026", hora: "11:30" },
+  { usuario: "Roberto Farias", cargo: "COO",        tipo: "documento",  nome: "Apresentação Kickoff.pptx",    acao: "abriu",      data: "09/06/2026", hora: "08:55" },
+]
+const ACESSO_ACAO_LABEL: Record<AcessoAcao, string> = {
+  acessou: "Acessou o indicador",
+  abriu: "Abriu o documento",
+  visualizou: "Visualizou",
+}
+
 // Indicadores com data de criação e respondentes detalhados
 const indicadores = [
   {
     id: 1,
     nome: "Diagnóstico de Governança",
     criacao: "12/03/2025",
+    inicio: "12/03/2025",
+    fim: "30/06/2025",
     status: "andamento",
     respondentes: [
       { nome: "Carlos Souza",    cargo: "CEO",         respondeu: true,  data: "20/04/2025", score: 74 },
@@ -112,6 +130,8 @@ const indicadores = [
     id: 2,
     nome: "Avaliação de Compliance",
     criacao: "08/01/2025",
+    inicio: "08/01/2025",
+    fim: "28/02/2025",
     status: "concluido",
     respondentes: [
       { nome: "Carlos Souza",    cargo: "CEO",         respondeu: true,  data: "10/02/2025", score: 88 },
@@ -190,6 +210,8 @@ const indicadores = [
     id: 3,
     nome: "Maturidade ESG",
     criacao: "22/04/2025",
+    inicio: "22/04/2025",
+    fim: "31/08/2025",
     status: "pendente",
     respondentes: [
       { nome: "Carlos Souza",    cargo: "CEO",         respondeu: false, data: null, score: null },
@@ -351,49 +373,6 @@ const usuariosIniciais: UsuarioProjeto[] = [
   { nome: "Roberto Farias",  cargo: "COO",         email: "roberto@empresa.com",  whatsapp: "(11) 97777-2003" },
   { nome: "Patrícia Mendes", cargo: "Conselheira", email: "patricia@empresa.com", whatsapp: "(11) 97777-2004" },
   { nome: "André Costa",     cargo: "Diretor TI",  email: "andre@empresa.com",    whatsapp: "(11) 97777-2005" },
-]
-
-// Cronograma do projeto — fases e atividades previstas
-const fasesIniciais: Fase[] = [
-  {
-    id: "f1", nome: "1. Diagnóstico",
-    atividades: [
-      { id: "f1a1", nome: "Entrevistas", inicio: "13/01/2025", fim: "24/01/2025", concluida: true, adendos: [] },
-      { id: "f1a2", nome: "Diagnóstico", inicio: "27/01/2025", fim: "07/02/2025", concluida: true, adendos: [] },
-    ],
-  },
-  {
-    id: "f2", nome: "2. Instrumentos de Governança",
-    atividades: [
-      {
-        id: "f2a1", nome: "Reuniões", inicio: "10/02/2025", fim: "28/02/2025", concluida: false,
-        comentario: "Reunião remarcada a pedido do cliente",
-        adendos: [{ inicio: "10/02/2025", fim: "14/02/2025", motivo: "Reunião cancelada", data: "12/02/2025" }],
-      },
-      { id: "f2a2", nome: "Entrega do documento de PDGC", inicio: "03/03/2025", fim: "14/03/2025", concluida: false, adendos: [] },
-    ],
-  },
-  {
-    id: "f3", nome: "3. Conselho de Administração",
-    atividades: [
-      { id: "f3a1", nome: "Entrega de documento", inicio: "17/03/2025", fim: "28/03/2025", concluida: false, adendos: [] },
-      { id: "f3a2", nome: "Criação do conselho", inicio: "31/03/2025", fim: "11/04/2025", concluida: false, adendos: [] },
-    ],
-  },
-  {
-    id: "f4", nome: "4. Sucessão",
-    atividades: [
-      { id: "f4a1", nome: "PDI", inicio: "14/04/2025", fim: "25/04/2025", concluida: false, adendos: [] },
-      { id: "f4a2", nome: "Assessment", inicio: "28/04/2025", fim: "09/05/2025", concluida: false, adendos: [] },
-      { id: "f4a3", nome: "Reunião", inicio: "12/05/2025", fim: "16/05/2025", concluida: false, adendos: [] },
-    ],
-  },
-  {
-    id: "f5", nome: "5. Acompanhamento",
-    atividades: [
-      { id: "f5a1", nome: "Entrega final do projeto", inicio: "19/05/2025", fim: "30/05/2025", concluida: false, adendos: [] },
-    ],
-  },
 ]
 
 // Reuniões realizadas (e agendadas) ao longo do projeto
@@ -1319,9 +1298,6 @@ function IndicadorDetail({
 }
 
 // ── Visão Geral ─────────────────────────────────────────────────
-const HOJE_MES_IDX = 5 // Junho — referência fixa para o marcador "hoje" do Gantt
-const HOJE_FRACAO_MES = 0.35
-
 function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
   const { toast } = useToast()
   const [unidadeSelecionada, setUnidadeSelecionada] = useState<Unidade | null>(empresa.unidades?.[0] ?? null)
@@ -1404,161 +1380,92 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
       </div>
 
       {/* Gantt */}
-      <Card className="overflow-hidden">
-        <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-          <p className="text-sm font-semibold">Andamento dos Projetos</p>
-          <span className="text-xs text-muted-foreground">2025</span>
-        </div>
-        <div className="p-5">
-          <div className="flex mb-2 pl-52">
-            {meses.map((m, i) => (
-              <div
-                key={m}
-                className={`flex-1 text-[10px] text-center font-medium py-1 rounded-t-sm ${
-                  i === HOJE_MES_IDX ? "text-primary font-bold bg-primary/5" : "text-muted-foreground"
-                }`}
-              >
-                {m}
-              </div>
-            ))}
-          </div>
-          <div className="relative space-y-1.5">
-            {/* Faixas verticais alternadas por mês */}
-            <div className="absolute inset-0 flex pl-52 pointer-events-none rounded-md overflow-hidden">
-              {meses.map((_, i) => (
-                <div key={i} className={`flex-1 ${i % 2 === 0 ? "bg-secondary/30" : ""}`} />
-              ))}
-            </div>
-
-            {/* Marcador "hoje" */}
-            <div
-              className="absolute top-0 bottom-0 w-0 border-l-2 border-dashed border-primary/60 z-10 pointer-events-none"
-              style={{ left: `calc(13rem + ${(HOJE_MES_IDX + HOJE_FRACAO_MES) / 12} * (100% - 13rem))` }}
-            >
-              <span className="absolute -top-px -translate-x-1/2 -translate-y-full text-[9px] font-semibold text-primary whitespace-nowrap bg-card px-1 rounded">
-                Hoje
-              </span>
-            </div>
-
-            {projetos.map((p) => {
-              const start = mesIdx(p.inicio)
-              const span  = mesIdx(p.fim) - start + 1
-              return (
-                <div key={p.id} className="flex items-center gap-3 relative z-[1] group/row">
-                  <div className="w-52 shrink-0 flex items-center justify-between pr-3">
-                    <span className="text-xs truncate">{p.nome}</span>
-                    <Badge variant={statusVariant(p.status)} className="text-[9px] shrink-0 ml-1">
-                      {statusLabel(p.status)}
-                    </Badge>
-                  </div>
-                  <div className="flex-1 flex">
-                    {meses.map((_, i) => (
-                      <div key={i} className="flex-1 h-8 flex items-center">
-                        {i === start && (
-                          <div
-                            className="h-6 rounded-md relative overflow-hidden bg-secondary shadow-sm ring-1 ring-black/5 group/bar cursor-default transition-transform hover:scale-y-110"
-                            style={{ width: `${span * 100}%` }}
-                          >
-                            <div
-                              className={`h-full rounded-md ${statusBar(p.status)} transition-all`}
-                              style={{
-                                width: `${p.progresso}%`,
-                                backgroundImage: "linear-gradient(135deg, rgba(255,255,255,0.25) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.25) 50%, rgba(255,255,255,0.25) 75%, transparent 75%, transparent)",
-                                backgroundSize: "10px 10px",
-                              }}
-                            />
-                            <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-foreground/80">
-                              {p.progresso > 0 ? `${p.progresso}%` : ""}
-                            </span>
-
-                            {/* Tooltip on hover */}
-                            <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-20 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1.5 text-[10px] text-background opacity-0 shadow-lg transition-opacity group-hover/bar:opacity-100">
-                              <p className="font-semibold">{p.nome}</p>
-                              <p className="text-background/70">{p.inicio} – {p.fim} · {p.progresso}% concluído</p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Legenda */}
-          <div className="flex items-center gap-4 mt-4 pt-3 border-t border-border">
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-[#639922]" />
-              <span className="text-[11px] text-muted-foreground">Concluído</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-primary" />
-              <span className="text-[11px] text-muted-foreground">Em andamento</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-border" />
-              <span className="text-[11px] text-muted-foreground">Pendente</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-3 h-0 border-t-2 border-dashed border-primary/60" />
-              <span className="text-[11px] text-muted-foreground">Hoje</span>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <CronogramaGantt />
 
       {/* Mapa de unidades */}
       {empresa.unidades && empresa.unidades.length > 1 && (
         <UnidadesMap unidades={empresa.unidades} selected={unidadeSelecionada} onSelect={setUnidadeSelecionada} />
       )}
 
-      {/* Histórico */}
-      <Card className="overflow-hidden">
-        <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-          <p className="text-sm font-semibold">Histórico de Respostas</p>
-          <span className="text-xs text-muted-foreground">
-            {historico.filter(h => h.respondeu).length}/{historico.length} responderam
-          </span>
-        </div>
-        <div className="divide-y divide-border">
-          {historico.map((h, i) => (
-            <div key={i} className="flex items-center justify-between px-5 py-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center shrink-0">
-                  <span className="text-[10px] font-bold text-secondary-foreground">{initials(h.nome)}</span>
+      {/* Histórico de respostas + Atividade na plataforma */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Histórico */}
+        <Card className="overflow-hidden">
+          <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+            <p className="text-sm font-semibold">Histórico de Respostas</p>
+            <span className="text-xs text-muted-foreground">
+              {historico.filter(h => h.respondeu).length}/{historico.length} responderam
+            </span>
+          </div>
+          <div className="divide-y divide-border">
+            {historico.map((h, i) => (
+              <div key={i} className="flex items-center justify-between px-5 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center shrink-0">
+                    <span className="text-[10px] font-bold text-secondary-foreground">{initials(h.nome)}</span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium">{h.nome}</p>
+                    <p className="text-[11px] text-muted-foreground">{h.cargo}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs font-medium">{h.nome}</p>
-                  <p className="text-[11px] text-muted-foreground">{h.cargo}</p>
+                {h.respondeu ? (
+                  <div className="flex items-center gap-1.5 text-[#639922]">
+                    <CheckCircle2 size={13} />
+                    <span className="text-xs">{h.data}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      <Clock size={13} />
+                      <span className="text-xs">Pendente</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs gap-1"
+                      disabled={notificados.includes(h.nome)}
+                      onClick={() => setNotificando(h.nome)}
+                    >
+                      <Bell size={11} /> {notificados.includes(h.nome) ? "Notificado" : "Notificar"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Rastreamento de uso da plataforma */}
+        <Card className="overflow-hidden">
+          <div className="px-5 py-3 border-b border-border">
+            <p className="text-sm font-semibold">Atividade na Plataforma</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Rastreamento de acessos a indicadores e visualizações de documentos pelos usuários do cliente</p>
+          </div>
+          <div className="divide-y divide-border">
+            {acessosPlataforma.map((a, i) => (
+              <div key={i} className="flex items-center justify-between px-5 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center shrink-0">
+                    <span className="text-[10px] font-bold text-secondary-foreground">{initials(a.usuario)}</span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium">{a.usuario} <span className="text-muted-foreground font-normal">· {a.cargo}</span></p>
+                    <p className="text-[11px] text-muted-foreground">{ACESSO_ACAO_LABEL[a.acao]}: {a.nome}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge variant="gray" className="text-[10px] gap-1">
+                    {a.tipo === "documento" ? <Paperclip size={9} /> : <Eye size={9} />}
+                    {a.tipo === "documento" ? "Documento" : "Indicador"}
+                  </Badge>
+                  <span className="text-[11px] text-muted-foreground whitespace-nowrap">{a.data} às {a.hora}</span>
                 </div>
               </div>
-              {h.respondeu ? (
-                <div className="flex items-center gap-1.5 text-[#639922]">
-                  <CheckCircle2 size={13} />
-                  <span className="text-xs">{h.data}</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <Clock size={13} />
-                    <span className="text-xs">Pendente</span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs gap-1"
-                    disabled={notificados.includes(h.nome)}
-                    onClick={() => setNotificando(h.nome)}
-                  >
-                    <Bell size={11} /> {notificados.includes(h.nome) ? "Notificado" : "Notificar"}
-                  </Button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
+      </div>
 
       <ConfirmDialog
         open={!!notificando}
@@ -1588,7 +1495,7 @@ function VincularIndicadorDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   disponiveis: string[]
-  onSave: (nome: string) => void
+  onSave: (nome: string, inicio: string, fim: string) => void
 }) {
   const [erro, setErro] = useState<string | null>(null)
 
@@ -1596,13 +1503,20 @@ function VincularIndicadorDialog({
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const nome = String(form.get("indicador") ?? "").trim()
+    const inicio = String(form.get("inicio") ?? "").trim()
+    const fim = String(form.get("fim") ?? "").trim()
     if (!nome) {
       setErro("Selecione um indicador.")
       return
     }
+    if (!inicio || !fim) {
+      setErro("Informe a data de início e a data final previstas.")
+      return
+    }
     setErro(null)
-    onSave(nome)
+    onSave(nome, inicio, fim)
     onOpenChange(false)
+    e.currentTarget.reset()
   }
 
   return (
@@ -1610,24 +1524,36 @@ function VincularIndicadorDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Vincular indicador</DialogTitle>
-          <DialogDescription>Selecione um indicador do banco para vincular a este projeto.</DialogDescription>
+          <DialogDescription>Selecione um indicador do banco e defina o período previsto de aplicação.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-3">
           {erro && <InlineError message={erro} />}
           {disponiveis.length === 0 ? (
             <p className="text-xs text-muted-foreground">Todos os indicadores do banco já estão vinculados a este projeto.</p>
           ) : (
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-muted-foreground">Indicador</label>
-              <Select name="indicador" defaultValue={disponiveis[0]}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {disponiveis.map((nome) => <SelectItem key={nome} value={nome}>{nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            <>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-muted-foreground">Indicador</label>
+                <Select name="indicador" defaultValue={disponiveis[0]}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {disponiveis.map((nome) => <SelectItem key={nome} value={nome}>{nome}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-muted-foreground">Data de início</label>
+                  <Input name="inicio" placeholder="dd/mm/aaaa" className="h-8 text-xs" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-muted-foreground">Data final</label>
+                  <Input name="fim" placeholder="dd/mm/aaaa" className="h-8 text-xs" />
+                </div>
+              </div>
+            </>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>
@@ -1701,16 +1627,18 @@ function ProjetoTab() {
     (nome) => !indicadoresVinculados.some((i) => i.nome === nome)
   )
 
-  const handleVincular = (nome: string) => {
+  const handleVincular = (nome: string, inicio: string, fim: string) => {
     const novo: typeof indicadores[number] = {
       id: Math.max(0, ...indicadoresVinculados.map((i) => i.id)) + 1,
       nome,
       criacao: new Date().toLocaleDateString("pt-BR"),
+      inicio,
+      fim,
       status: "andamento",
       respondentes: usuariosIniciais.map((u) => ({ nome: u.nome, cargo: u.cargo, respondeu: false, data: null, score: null })),
     }
     setIndicadoresVinculados((prev) => [...prev, novo])
-    toast({ title: "Indicador vinculado", description: `"${nome}" foi vinculado a este projeto.` })
+    toast({ title: "Indicador vinculado", description: `"${nome}" foi vinculado a este projeto (${inicio} – ${fim}).` })
   }
 
   const handleAdicionarDoc = (nome: string) => {
@@ -1752,10 +1680,10 @@ function ProjetoTab() {
                   </div>
                   <p className="text-sm font-semibold leading-snug mb-3">{ind.nome}</p>
                   <div className="space-y-2">
-                    {/* Data de criação */}
+                    {/* Período previsto de aplicação */}
                     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <Calendar size={11} />
-                      Criado em {ind.criacao}
+                      {ind.inicio && ind.fim ? `${ind.inicio} – ${ind.fim}` : `Criado em ${ind.criacao}`}
                     </div>
                     {/* Respondentes */}
                     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -2014,9 +1942,19 @@ function RemarcarForm({
 
 function CronogramaTab() {
   const { toast } = useToast()
-  const [fases, setFases] = useState<Fase[]>(() =>
-    fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: a.adendos.map(ad => ({ ...ad })) })) }))
-  )
+  // Cada projeto da empresa tem seu próprio cronograma (fases + atividades).
+  // O projeto "Diagnóstico de Governança Corporativa" já vem com o cronograma-modelo preenchido.
+  const [cronogramas, setCronogramas] = useState<Record<number, Fase[]>>(() => ({
+    [projetos[0].id]: fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: a.adendos.map(ad => ({ ...ad })) })) })),
+  }))
+  const [projetoId, setProjetoId] = useState<number>(projetos[0].id)
+  const fases = cronogramas[projetoId] ?? []
+  const setFases = (updater: Fase[] | ((prev: Fase[]) => Fase[])) => {
+    setCronogramas(prev => ({
+      ...prev,
+      [projetoId]: typeof updater === "function" ? (updater as (prev: Fase[]) => Fase[])(prev[projetoId] ?? []) : updater,
+    }))
+  }
   const [reunioesState, setReunioesState] = useState<Reuniao[]>(() => reunioes.map(r => ({ ...r })))
   const [editFase, setEditFase] = useState<string | null>(null)
   const [editAtividade, setEditAtividade] = useState<string | null>(null)
@@ -2109,8 +2047,30 @@ function CronogramaTab() {
   const outlookCalendarUrl = (r: Reuniao) =>
     `https://outlook.office.com/calendar/0/deeplink/compose?subject=${encodeURIComponent(r.titulo)}&body=${encodeURIComponent(`Participantes: ${r.participantes}`)}&path=/calendar/action/compose&rru=addevent`
 
+  const projetoAtivo = projetos.find(p => p.id === projetoId)
+
   return (
     <div className="p-5 space-y-4">
+      {/* Vínculo com o projeto */}
+      <Card className="px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold shrink-0">Cronograma vinculado ao projeto:</span>
+          <Select value={String(projetoId)} onValueChange={(v) => setProjetoId(Number(v))}>
+            <SelectTrigger className="w-64" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {projetos.map(p => (
+                <SelectItem key={p.id} value={String(p.id)}>{p.nome}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {projetoAtivo && (
+          <Badge variant={statusVariant(projetoAtivo.status)} className="text-[10px]">{statusLabel(projetoAtivo.status)}</Badge>
+        )}
+      </Card>
+
       {/* Fases e atividades */}
       <Card className="overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
@@ -2128,7 +2088,9 @@ function CronogramaTab() {
 
         {fases.length === 0 ? (
           <div className="px-5 py-8 text-center">
-            <p className="text-xs text-muted-foreground">Nenhuma fase cadastrada. Clique em &quot;Nova fase&quot; para começar a montar o cronograma.</p>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma fase cadastrada para o projeto &quot;{projetoAtivo?.nome}&quot;. Clique em &quot;Nova fase&quot; para começar a montar o cronograma do zero.
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-border">

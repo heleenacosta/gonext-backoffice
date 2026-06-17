@@ -3,6 +3,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { LayoutDashboard, Building2, FileText, Users, LogOut } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ViewSwitcher } from "@/components/layout/view-switcher"
 
 const navItems = [
   { icon: LayoutDashboard, label: "Dashboard",       href: "/dashboard",       section: "dashboard"       },
@@ -24,6 +25,9 @@ export function Sidebar() {
         </div>
         <span className="text-[#003D66] text-sm font-bold tracking-tight">GoNext On</span>
       </div>
+
+      {/* View switcher */}
+      <ViewSwitcher />
 
       {/* Nav items */}
       <nav className="flex flex-col gap-0.5 px-3 flex-1">

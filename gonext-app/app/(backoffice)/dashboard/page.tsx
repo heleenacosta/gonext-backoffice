@@ -1,13 +1,20 @@
+"use client"
+
+import { useState } from "react"
 import Link from "next/link"
 import { Topbar } from "@/components/layout/topbar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select"
 import {
   AlertTriangle, Plus, Building2,
-  ArrowUpRight, Clock, Bell, ChevronRight,
+  ArrowUpRight, Bell, ChevronRight, Filter,
 } from "lucide-react"
-import { AcompanhamentoProjetos } from "@/components/dashboard/acompanhamento-projetos"
+import { AcompanhamentoProjetos, projetos } from "@/components/dashboard/acompanhamento-projetos"
+import { AcoesAtraso } from "@/components/dashboard/acoes-atraso"
+import { CronogramaGantt } from "@/components/cronograma-gantt"
+import { fasesIniciais } from "@/lib/cronograma"
 
 // ── Data ────────────────────────────────────────────────────────
 const projetosAtraso = [
@@ -16,7 +23,27 @@ const projetosAtraso = [
   { id: 6, empresa: "Distribuidora Norte", iniciais: "DN", indicador: "Gestão de Riscos",          prazo: "10/06/2025", diasAtraso: 3,  motivo: "Aguardando retorno do consultor" },
 ]
 
+const TODAS = "todas"
+
+// Lista de empresas disponíveis para o filtro (união das empresas presentes nos dados do dashboard)
+const empresasFiltro = Array.from(new Set([...projetosAtraso.map((p) => p.empresa), ...projetos.map((p) => p.empresa)])).sort()
+
 export default function DashboardPage() {
+  const [empresaFiltro, setEmpresaFiltro] = useState<string>(TODAS)
+  const filtrando = empresaFiltro !== TODAS
+
+  const atrasoFiltrado = filtrando ? projetosAtraso.filter((p) => p.empresa === empresaFiltro) : projetosAtraso
+  const projetosDaEmpresa = filtrando ? projetos.filter((p) => p.empresa === empresaFiltro) : projetos
+  const empresaId = filtrando
+    ? (projetos.find((p) => p.empresa === empresaFiltro)?.id ?? projetosAtraso.find((p) => p.empresa === empresaFiltro)?.id ?? 1)
+    : 1
+  const indicadoresAguardando = filtrando
+    ? projetosDaEmpresa.filter((p) => {
+        const [respondidos, total] = p.respondentes.split("/").map(Number)
+        return respondidos < total
+      }).length
+    : 4
+
   return (
     <>
       <Topbar
@@ -46,105 +73,134 @@ export default function DashboardPage() {
 
         <div className="p-5 space-y-5">
 
+          {/* ── Filtro de empresa/projeto ───────────────────────── */}
+          <div className="flex items-center gap-2">
+            <Filter size={13} className="text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Visualizando:</span>
+            <Select value={empresaFiltro} onValueChange={setEmpresaFiltro}>
+              <SelectTrigger className="w-64" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODAS}>Visão geral (todas as empresas)</SelectItem>
+                {empresasFiltro.map((e) => (
+                  <SelectItem key={e} value={e}>{e}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {filtrando && (
+              <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => setEmpresaFiltro(TODAS)}>
+                Limpar filtro
+              </Button>
+            )}
+          </div>
+
           {/* ── 3 stat cards ───────────────────────────────────── */}
           <div className="grid grid-cols-3 gap-3">
 
             {/* Empresas ativas */}
             <Link href="/empresas">
-              <Card className="p-5 hover:border-[#CECBF6] hover:shadow-sm transition-all cursor-pointer group">
+              <Card className="p-5 h-56 hover:border-[#CECBF6] hover:shadow-sm transition-all cursor-pointer group">
                 <div className="flex items-start justify-between mb-4">
                   <div className="w-10 h-10 rounded-xl bg-[#EEEDFE] flex items-center justify-center">
                     <Building2 size={18} className="text-[#534AB7]" />
                   </div>
                   <ArrowUpRight size={14} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
-                <p className="text-4xl font-bold text-foreground leading-none mb-2">8</p>
-                <p className="text-sm font-medium text-foreground mb-1">Empresas Ativas</p>
-                <p className="text-[11px] text-[#3B6D11] font-medium">+2 adicionadas este mês</p>
+                {filtrando ? (
+                  <>
+                    <p className="text-lg font-bold text-foreground leading-tight mb-2 truncate">{empresaFiltro}</p>
+                    <p className="text-sm font-medium text-foreground mb-1">Empresa selecionada</p>
+                    <p className="text-[11px] text-muted-foreground font-medium">Clique para ver os detalhes</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-4xl font-bold text-foreground leading-none mb-2">8</p>
+                    <p className="text-sm font-medium text-foreground mb-1">Empresas Ativas</p>
+                    <p className="text-[11px] text-[#3B6D11] font-medium">+2 adicionadas este mês</p>
+                  </>
+                )}
               </Card>
             </Link>
 
             {/* Indicadores em atraso */}
             <Link href="/indicadores">
-              <Card className="p-5 border-amber-200 hover:border-amber-300 hover:shadow-sm transition-all cursor-pointer group">
+              <Card className="p-5 h-56 border-amber-200 hover:border-amber-300 hover:shadow-sm transition-all cursor-pointer group">
                 <div className="flex items-start justify-between mb-4">
                   <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
                     <Bell size={18} className="text-amber-600" />
                   </div>
                   <Badge variant="amber">Pendentes</Badge>
                 </div>
-                <p className="text-4xl font-bold text-foreground leading-none mb-2">4</p>
+                <p className="text-4xl font-bold text-foreground leading-none mb-2">{indicadoresAguardando}</p>
                 <p className="text-sm font-medium text-foreground mb-1">Indicadores Aguardando</p>
                 <p className="text-[11px] text-amber-700 font-medium">Respondentes não enviaram</p>
               </Card>
             </Link>
 
-            {/* Projetos em atraso */}
-            <Link href="#projetos-atraso">
-              <Card className="p-5 border-red-200 hover:border-red-300 hover:shadow-sm transition-all cursor-pointer group">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#FCEBEB] flex items-center justify-center">
-                    <AlertTriangle size={18} className="text-[#A32D2D]" />
-                  </div>
-                  <Badge variant="red">Alerta</Badge>
+            {/* Requer Atenção */}
+            <Card className="p-5 h-56 flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-1.5">
+                  <AlertTriangle size={13} className="text-amber-600" />
+                  <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-amber-600/80">Requer atenção</span>
                 </div>
-                <p className="text-4xl font-bold text-foreground leading-none mb-2">3</p>
-                <p className="text-sm font-medium text-foreground mb-1">Projetos em Atraso</p>
-                <p className="text-[11px] text-[#A32D2D] font-medium">Prazo vencido — ação necessária</p>
-              </Card>
-            </Link>
-
-          </div>
-
-          {/* ── Projetos em atraso ─────────────────────────────── */}
-          <div id="projetos-atraso" className="scroll-mt-4">
-            <Card className="overflow-hidden">
-              <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-5 h-5 rounded-full bg-[#FCEBEB] flex items-center justify-center">
-                    <AlertTriangle size={11} className="text-[#A32D2D]" />
-                  </div>
-                  <span className="text-sm font-semibold">Projetos em Atraso</span>
-                  <Badge variant="red">{projetosAtraso.length}</Badge>
-                </div>
-                <Link href="/empresas" className="text-xs text-primary hover:underline flex items-center gap-0.5">
-                  Ver todos <ArrowUpRight size={11} />
+                <Link href="/empresas" className="text-[10px] text-primary hover:underline flex items-center gap-0.5">
+                  Ver todos <ArrowUpRight size={10} />
                 </Link>
               </div>
-              <div className="divide-y divide-border">
-                {projetosAtraso.map((p) => (
-                  <Link key={p.empresa} href={`/empresas/${p.id}`} className="flex items-center gap-3 px-5 py-3.5 hover:bg-accent/30 cursor-pointer transition-colors group">
-                    <div className="w-8 h-8 rounded-lg bg-[#EEEDFE] flex items-center justify-center shrink-0">
-                      <span className="text-[9px] font-bold text-[#534AB7]">{p.iniciais}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold truncate">{p.empresa}</p>
-                      <p className="text-[11px] text-muted-foreground truncate">{p.indicador}</p>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <Clock size={10} className="shrink-0 text-amber-500" />
-                        <span className="text-[10px] text-amber-700">{p.motivo}</span>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-[10px] text-muted-foreground">Prazo</p>
-                      <p className="text-[11px] font-semibold text-[#A32D2D]">{p.prazo}</p>
-                    </div>
-                    <Badge variant="red" className="text-[10px] shrink-0">+{p.diasAtraso}d</Badge>
-                    <ChevronRight size={13} className="text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" />
-                  </Link>
-                ))}
-              </div>
-              <div className="px-5 py-3 bg-amber-50 border-t border-amber-100">
-                <p className="text-[11px] text-amber-700">
-                  <AlertTriangle size={11} className="inline mr-1" />
-                  Esses projetos estão com prazo vencido e precisam de atenção imediata do consultor responsável.
-                </p>
-              </div>
+              {atrasoFiltrado.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground mt-2">Nenhum projeto em atraso.</p>
+              ) : (
+                <div className="space-y-2 flex-1 overflow-y-auto pr-0.5">
+                  {atrasoFiltrado.map((p) => {
+                    const isUrgente = p.diasAtraso >= 10
+                    const isPendente = p.diasAtraso > 0 && p.diasAtraso < 10
+                    return (
+                      <Link
+                        key={p.empresa}
+                        href={`/empresas/${p.id}`}
+                        className={`group flex items-start gap-2 rounded-lg border px-3 py-2 cursor-pointer
+                          transition-all duration-150 ease-out hover:translate-x-0.5 hover:shadow-sm
+                          ${isUrgente
+                            ? "border-red-200 bg-red-50 hover:border-red-300 hover:bg-red-100/70"
+                            : isPendente
+                            ? "border-amber-200 bg-amber-50 hover:border-amber-300 hover:bg-amber-100/70"
+                            : "border-border bg-muted/20 hover:border-border/80 hover:bg-muted/40"
+                          }`}
+                      >
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[11px] font-medium leading-snug truncate">{p.empresa}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{p.indicador}</p>
+                          <span className={`text-[10px] font-semibold ${
+                            isUrgente ? "text-red-600" : isPendente ? "text-amber-700" : "text-muted-foreground"
+                          }`}>+{p.diasAtraso}d em atraso</span>
+                        </div>
+                        <ChevronRight
+                          size={13}
+                          className={`shrink-0 mt-0.5 transition-all duration-150 ease-out
+                            translate-x-0 opacity-30 group-hover:translate-x-1 group-hover:opacity-80
+                            ${isUrgente ? "text-red-500" : isPendente ? "text-amber-600" : "text-muted-foreground"}`}
+                        />
+                      </Link>
+                    )
+                  })}
+                </div>
+              )}
             </Card>
+
           </div>
 
+          {/* ── Visão geral do cronograma e ações necessárias ──── */}
+          {filtrando && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+              <CronogramaGantt fases={fasesIniciais} title={`Cronograma — ${empresaFiltro}`} />
+              <AcoesAtraso empresa={empresaFiltro} empresaId={empresaId} fases={fasesIniciais} />
+            </div>
+          )}
+
           {/* ── Acompanhamento de projetos ─────────────────────── */}
-          <AcompanhamentoProjetos />
+          <AcompanhamentoProjetos empresaFiltro={empresaFiltro} />
         </div>
       </div>
     </>

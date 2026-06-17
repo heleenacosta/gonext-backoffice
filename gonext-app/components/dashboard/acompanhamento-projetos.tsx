@@ -9,7 +9,7 @@ import { EmptyState, useToast } from "@/components/ui/toast"
 import { ArrowUpRight, Download, ListChecks, Send } from "lucide-react"
 import Link from "next/link"
 
-const projetos = [
+export const projetos = [
   { id: 1, empresa: "Plantar Agro", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 60, respondentes: "3/5", prazo: "06/06 · 1d", prazoUrgente: true, status: "Em andamento", statusVariant: "green" as const },
   { id: 7, empresa: "Casa China", indicador: "Maturidade de Gov.", consultor: "Júlia", pct: 100, respondentes: "5/5", prazo: "08/06 · 3d", prazoUrgente: false, status: "Aguardando análise", statusVariant: "default" as const },
   { id: 8, empresa: "Família Bezerra", indicador: "Prontidão Sucessor", consultor: "Paulo", pct: 0, respondentes: "0/4", prazo: "20/06 · 15d", prazoUrgente: false, status: "Convites enviados", statusVariant: "amber" as const },
@@ -27,25 +27,30 @@ const detalhesPorEmpresa: Record<string, { nome: string; role: string; status: s
   ],
 }
 
-export function AcompanhamentoProjetos() {
+export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFiltro?: string }) {
   const { toast } = useToast()
   const router = useRouter()
   const [selecionados, setSelecionados] = useState<string[]>([])
   const [reenviarOpen, setReenviarOpen] = useState(false)
   const [detalheEmpresa, setDetalheEmpresa] = useState(projetos[0].empresa)
-  const detalhes = detalhesPorEmpresa[detalheEmpresa] ?? []
+
+  const projetosFiltrados = empresaFiltro === "todas" ? projetos : projetos.filter((p) => p.empresa === empresaFiltro)
+  const detalheAtual = projetosFiltrados.some((p) => p.empresa === detalheEmpresa)
+    ? detalheEmpresa
+    : (projetosFiltrados[0]?.empresa ?? detalheEmpresa)
+  const detalhes = detalhesPorEmpresa[detalheAtual] ?? []
 
   const toggle = (empresa: string) => {
     setSelecionados((prev) => prev.includes(empresa) ? prev.filter((e) => e !== empresa) : [...prev, empresa])
   }
 
   const toggleAll = () => {
-    setSelecionados((prev) => prev.length === projetos.length ? [] : projetos.map((p) => p.empresa))
+    setSelecionados((prev) => prev.length === projetosFiltrados.length ? [] : projetosFiltrados.map((p) => p.empresa))
   }
 
   const handleExportar = () => {
     const header = ["Empresa", "Indicador", "Consultor", "Progresso", "Respondentes", "Prazo", "Status"]
-    const rows = projetos.map((p) => [p.empresa, p.indicador, p.consultor, `${p.pct}%`, p.respondentes, p.prazo, p.status])
+    const rows = projetosFiltrados.map((p) => [p.empresa, p.indicador, p.consultor, `${p.pct}%`, p.respondentes, p.prazo, p.status])
     const csv = [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
     const url = URL.createObjectURL(blob)
@@ -74,7 +79,7 @@ export function AcompanhamentoProjetos() {
             <ListChecks size={11} className="text-[#534AB7]" />
           </div>
           <span className="text-sm font-semibold">Acompanhamento de Projetos</span>
-          <Badge variant="gray">{projetos.length}</Badge>
+          <Badge variant="gray">{projetosFiltrados.length}</Badge>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={handleExportar}><Download size={12} /> Exportar</Button>
@@ -85,11 +90,19 @@ export function AcompanhamentoProjetos() {
       </div>
 
       <div className="bg-white rounded-xl border border-border overflow-hidden">
+        {projetosFiltrados.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              title="Nenhum projeto encontrado"
+              description={`Não há projetos em acompanhamento para ${empresaFiltro}.`}
+            />
+          </div>
+        ) : (
         <table className="w-full text-xs">
           <thead>
             <tr className="bg-muted border-b border-border">
               <th className="px-4 py-2 w-8">
-                <input type="checkbox" checked={selecionados.length === projetos.length} onChange={toggleAll} className="accent-[#534AB7]" />
+                <input type="checkbox" checked={selecionados.length === projetosFiltrados.length && projetosFiltrados.length > 0} onChange={toggleAll} className="accent-[#534AB7]" />
               </th>
               {["Empresa", "Indicador", "Consultor", "Progresso", "Prazo", "Status", "Ação"].map((h) => (
                 <th key={h} className="text-left px-4 py-2 text-[11px] font-bold text-muted-foreground uppercase tracking-wide">{h}</th>
@@ -97,11 +110,11 @@ export function AcompanhamentoProjetos() {
             </tr>
           </thead>
           <tbody>
-            {projetos.map((p) => (
+            {projetosFiltrados.map((p) => (
               <tr
                 key={p.empresa}
                 onClick={() => setDetalheEmpresa(p.empresa)}
-                className={`border-b border-border last:border-b-0 hover:bg-accent/30 transition-colors duration-100 cursor-pointer ${detalheEmpresa === p.empresa ? "bg-accent/40" : ""}`}
+                className={`border-b border-border last:border-b-0 hover:bg-accent/30 transition-colors duration-100 cursor-pointer ${detalheAtual === p.empresa ? "bg-accent/40" : ""}`}
               >
                 <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={selecionados.includes(p.empresa)} onChange={() => toggle(p.empresa)} className="accent-[#534AB7]" />
@@ -134,13 +147,15 @@ export function AcompanhamentoProjetos() {
             ))}
           </tbody>
         </table>
+        )}
       </div>
 
       {/* Detail card */}
+      {projetosFiltrados.length > 0 && (
       <Card className="mt-3">
         <CardHeader className="flex-row items-center justify-between">
-          <CardTitle>Detalhe — {detalheEmpresa} · respondentes</CardTitle>
-          <Link href={`/empresas/${projetos.find((p) => p.empresa === detalheEmpresa)?.id ?? 1}`} className="text-xs text-primary hover:underline flex items-center gap-0.5">
+          <CardTitle>Detalhe — {detalheAtual} · respondentes</CardTitle>
+          <Link href={`/empresas/${projetos.find((p) => p.empresa === detalheAtual)?.id ?? 1}`} className="text-xs text-primary hover:underline flex items-center gap-0.5">
             Ver empresa <ArrowUpRight size={11} />
           </Link>
         </CardHeader>
@@ -165,6 +180,7 @@ export function AcompanhamentoProjetos() {
           </div>
         )}
       </Card>
+      )}
 
       <ConfirmDialog
         open={reenviarOpen}
