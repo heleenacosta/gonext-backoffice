@@ -397,9 +397,21 @@ function HojeMarker() {
   )
 }
 
+// ── Tipos de progresso do Kanban ─────────────────────────────────
+type PhaseStats = { faseNum: number; nome: string; total: number; concluido: number }
+
 // ── Componente principal ─────────────────────────────────────────
-export function CronogramaGantt({ title = "Cronograma do Projeto" }: { fases?: Fase[]; title?: string }) {
+export function CronogramaGantt({ title = "Cronograma do Projeto", phaseStats }: { fases?: Fase[]; title?: string; phaseStats?: PhaseStats[] }) {
   const [sel, setSel] = useState<Selecionado | null>(null)
+
+  // Mapeamento faseNum (1-5) → índice PLANO (0-3) pelo número na string "N) ..."
+  const getPhaseStatsForPlano = (faseNome: string): PhaseStats | undefined => {
+    if (!phaseStats) return undefined
+    const match = faseNome.match(/^(\d+)/)
+    if (!match) return undefined
+    const num = parseInt(match[1])
+    return phaseStats.find(s => s.faseNum === num)
+  }
 
   return (
     <>
@@ -441,13 +453,29 @@ export function CronogramaGantt({ title = "Cronograma do Projeto" }: { fases?: F
             </div>
 
             {/* Body */}
-            {PLANO.map((fase) => (
+            {PLANO.map((fase) => {
+              const stats = getPhaseStatsForPlano(fase.nome)
+              const pct   = stats && stats.total > 0 ? Math.round((stats.concluido / stats.total) * 100) : null
+              return (
               <div key={fase.nome}>
 
                 {/* Cabeçalho da fase */}
                 <div className="flex" style={{ background: "#1B3561" }}>
-                  <div className="shrink-0 px-3 py-1.5 text-white text-[11px] font-bold" style={{ width: LABEL_W }}>
-                    {fase.nome}
+                  <div className="shrink-0 px-3 py-1.5 text-white text-[11px] font-bold flex items-center justify-between" style={{ width: LABEL_W }}>
+                    <span>{fase.nome}</span>
+                    {pct !== null && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="w-16 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${pct}%`, background: pct === 100 ? "#4CAF50" : "#42A5F5" }}
+                          />
+                        </div>
+                        <span className="text-[9px] font-normal text-white/80">
+                          {stats!.concluido}/{stats!.total}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex-1 relative" style={{ height: 30 }}>
                     <Grid />
@@ -496,7 +524,7 @@ export function CronogramaGantt({ title = "Cronograma do Projeto" }: { fases?: F
                   )
                 })}
               </div>
-            ))}
+            )})}
 
             {/* Legenda */}
             <div className="flex items-center gap-5 px-4 py-3 border-t border-gray-200 bg-gray-50 flex-wrap">

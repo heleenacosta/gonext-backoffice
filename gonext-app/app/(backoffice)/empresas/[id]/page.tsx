@@ -1,6 +1,6 @@
 "use client"
 import { useParams } from "next/navigation"
-import { useState, type FormEvent } from "react"
+import { useState, createContext, useContext, type FormEvent } from "react"
 import { Pie, PieChart, Cell, Label } from "recharts"
 import brasilMap from "@svg-maps/brazil"
 import { cn } from "@/lib/utils"
@@ -23,31 +23,57 @@ import {
   CheckCircle2, Clock, Paperclip, BarChart2, Calendar, Users,
   LayoutDashboard, Briefcase, ListChecks, Sparkles, Star, MessageSquare, ChevronDown,
   CalendarDays, Circle, Video, Pencil, Trash2, MapPin, Link2, Eye,
-  PenLine, ScrollText, Upload,
+  PenLine, ScrollText, Upload, FolderOpen, Folder, LayoutGrid, ChevronRight, GripVertical, UserCircle,
+  Phone, Mail, Building2, AlertTriangle, ArrowUpRight, User, XCircle, X,
 } from "lucide-react"
 import { CronogramaGantt } from "@/components/cronograma-gantt"
 import {
-  type Atividade, type Fase, fasesIniciais,
+  type Atividade, type Adendo, type Fase, fasesIniciais, acoesNecessarias, segmentosAtividade, parseDataBR, ATIVIDADE_STATUS_LABEL,
 } from "@/lib/cronograma"
 import { PlanoFases, type FasePlano } from "@/components/cronograma/plano-fases"
+import {
+  CnhVisaoGeral, CnhConsultor, CnhProjeto2025, CnhProjeto2026,
+  CnhProjeto2025Documentos, CnhDocumentos2026, CNH_PROJETOS,
+} from "./cnh-view"
 
 // ── Mock data ──────────────────────────────────────────────────
 type Unidade = { uf: string; nome: string; score: number }
 
-type ReuniaoTipo = "online" | "presencial"
+type ReuniaoTipo = "online" | "presencial" | "visita"
+type ReuniaoStatus = "agendada" | "realizada" | "cancelada"
+
+type ReuniaoRemarcacao = {
+  dataAnterior: string
+  horarioAnterior: string
+  dataNova: string
+  horarioNovo: string
+  motivo: string
+  registradoEm: string
+}
+
+type ReuniaoCancelamento = {
+  motivo: string
+  responsavel: "cliente" | "gonext"
+  registradoEm: string
+}
+
 type Reuniao = {
   titulo: string
   data: string
-  participantes: string
-  status: "realizada" | "agendar"
+  horario: string
+  participantes: string[]
+  status: ReuniaoStatus
   tipo: ReuniaoTipo
+  atividadeVinculadaId?: string
   calendario?: "google" | "microsoft"
   notificado?: boolean
   documento?: string
+  cancelamento?: ReuniaoCancelamento
+  remarcacoes: ReuniaoRemarcacao[]
 }
 
 const empresasData: Record<string, {
-  nome: string; setor: string; consultor: string; inicio: string; fim: string; score: number; unidades?: Unidade[]; novo?: boolean; tipoDocumentos?: boolean
+  nome: string; setor: string; consultor: string; inicio: string; fim: string; score: number; unidades?: Unidade[]; novo?: boolean; tipoDocumentos?: boolean; tipo?: string
 }> = {
   "1": {
     nome: "Plantar Agro", setor: "Agronegócio", consultor: "Helena Costa", inicio: "10/01/2025", fim: "30/09/2025", score: 78,
@@ -68,6 +94,7 @@ const empresasData: Record<string, {
   "8": { nome: "Agropecuária Verde",  setor: "Agronegócio", consultor: "Lucas Mendes",    inicio: "18/03/2025", fim: "18/12/2025", score: 70 },
   "9":  { nome: "Horizonte Holding",   setor: "Serviços",    consultor: "Helena Costa",    inicio: "17/06/2026", fim: "—",          score: 0, novo: true },
   "10": { nome: "Holding Serra Verde", setor: "Holding",     consultor: "Helena Costa",    inicio: "01/04/2026", fim: "31/03/2027", score: 0, tipoDocumentos: true },
+  "11": { nome: "CNH Industrial Brasil", setor: "Indústria", consultor: "Ricardo Oliveira", inicio: "01/01/2025", fim: "31/12/2026", score: 67, tipo: "multi-unidade" },
 }
 
 // ── Projeto baseado em documentos (Plano de Trabalho) ───────────
@@ -179,85 +206,98 @@ const ACESSO_ACAO_LABEL: Record<AcessoAcao, string> = {
 }
 
 // Indicadores com data de criação e respondentes detalhados
-const indicadores = [
+type IndicadorResultadoTema = {
+  nome: string; pct: number; nivel: string; cor: string; descricao: string
+  caracteristicas: string[]
+  subtemas: { nome: string; score: number }[]
+}
+type IndicadorResultado = { pct: number; nivel: string; descricao: string; temas: IndicadorResultadoTema[] }
+type IndicadorAvaliacaoConsultor = {
+  autor: string; cargo: string; data: string; notaFinal: number; analiseGeral: string
+  porTema: { tema: string; nota: number | null; comentario: string }[]
+}
+type EntrevistaAnexo = { nome: string; url: string }
+type EntrevistaRespondente = {
+  respondente: string; cargo: string; data: string; duracao: string; formato: "presencial" | "online"
+  resumo: string
+  pontosFortes: string[]
+  pontosAtencao: string[]
+  recomendacoes: string
+  transcricao?: string
+  gravacao?: string
+  anexos?: EntrevistaAnexo[]
+}
+type Indicador = {
+  id: number; nome: string; criacao: string; inicio: string; fim: string; status: string
+  respondentes: { nome: string; cargo: string; respondeu: boolean; data: string | null; score: number | null }[]
+  resultado?: IndicadorResultado
+  avaliacaoConsultor?: IndicadorAvaliacaoConsultor
+  entrevistas?: EntrevistaRespondente[]
+}
+const indicadores: Indicador[] = [
   {
     id: 1,
     nome: "Diagnóstico de Governança",
     criacao: "12/03/2025",
     inicio: "12/03/2025",
     fim: "30/06/2025",
-    status: "andamento",
+    status: "concluido",
     respondentes: [
       { nome: "Carlos Souza",    cargo: "CEO",         respondeu: true,  data: "20/04/2025", score: 74 },
       { nome: "Mariana Lima",    cargo: "CFO",         respondeu: true,  data: "22/04/2025", score: 81 },
-      { nome: "Roberto Farias",  cargo: "COO",         respondeu: false, data: null,         score: null },
-      { nome: "Patrícia Mendes", cargo: "Conselheira", respondeu: false, data: null,         score: null },
+      { nome: "Roberto Farias",  cargo: "COO",         respondeu: true,  data: "25/04/2025", score: 58 },
+      { nome: "Patrícia Mendes", cargo: "Conselheira", respondeu: true,  data: "27/04/2025", score: 65 },
       { nome: "André Costa",     cargo: "Diretor TI",  respondeu: true,  data: "18/04/2025", score: 69 },
     ],
-  },
-  {
-    id: 2,
-    nome: "Avaliação de Compliance",
-    criacao: "08/01/2025",
-    inicio: "08/01/2025",
-    fim: "28/02/2025",
-    status: "concluido",
-    respondentes: [
-      { nome: "Carlos Souza",    cargo: "CEO",         respondeu: true,  data: "10/02/2025", score: 88 },
-      { nome: "Mariana Lima",    cargo: "CFO",         respondeu: true,  data: "11/02/2025", score: 92 },
-      { nome: "Roberto Farias",  cargo: "COO",         respondeu: true,  data: "12/02/2025", score: 79 },
-      { nome: "Patrícia Mendes", cargo: "Conselheira", respondeu: true,  data: "13/02/2025", score: 85 },
-      { nome: "André Costa",     cargo: "Diretor TI",  respondeu: true,  data: "14/02/2025", score: 91 },
-    ],
     resultado: {
-      pct: 61,
+      pct: 69,
       nivel: "Efetivo",
-      descricao: "A organização considera, em sua maioria, as práticas de Compliance de forma estruturada e formalizadas, mantendo mecanismos de controle e melhoria contínua integrados ao modelo de gestão.",
+      descricao: "A organização demonstra avanços relevantes na formalização de práticas de governança, com estruturas familiares em desenvolvimento e gestão em processo de profissionalização. Os pontos de maior atenção estão na propriedade, onde a formalização de acordos e Conselhos ainda é incipiente.",
       temas: [
         {
-          nome: "Família", pct: 60, nivel: "Efetivo", cor: "#003D66",
-          descricao: "A família empresária demonstra avanços na formalização de princípios, valores e critérios de equidade, ainda com pontos de atenção na sucessão e nos fóruns de discussão familiar.",
+          nome: "Família", pct: 72, nivel: "Efetivo", cor: "#003D66",
+          descricao: "A família empresária demonstra avanços na formalização de princípios e valores, com critérios de equidade em amadurecimento. O processo sucessório e os fóruns de discussão familiar ainda necessitam de estruturação formal.",
           caracteristicas: [
-            "Princípios e valores formalizados e conhecidos pela família e colaboradores;",
-            "Critérios de equidade e meritocracia aplicados de forma mais consistente entre familiares e não familiares;",
-            "Processo sucessório e fóruns de discussão familiar ainda pouco estruturados.",
+            "Princípios e valores reconhecidos pela família e parte dos colaboradores;",
+            "Critérios de equidade aplicados de forma crescente entre familiares e não familiares;",
+            "Processo sucessório e fóruns familiares ainda em fase inicial de formalização.",
           ],
           subtemas: [
-            { nome: "Princípios e Valores", score: 80 },
-            { nome: "Equidade no Tratamento", score: 60 },
-            { nome: "Sucessão Familiar no Negócio", score: 20 },
-            { nome: "Fórum Temas Familiares / Conselho de Família", score: 45 },
+            { nome: "Princípios e Valores", score: 82 },
+            { nome: "Equidade no Tratamento", score: 65 },
+            { nome: "Sucessão Familiar no Negócio", score: 48 },
+            { nome: "Fórum Temas Familiares / Conselho de Família", score: 55 },
           ],
         },
         {
-          nome: "Gestão", pct: 45, nivel: "Informal", cor: "#A9AEBB",
-          descricao: "A gestão ainda opera de forma majoritariamente informal, com avanços pontuais em planejamento e estrutura organizacional, mas sem padronização consistente de processos e tecnologia.",
+          nome: "Gestão", pct: 61, nivel: "Efetivo", cor: "#534AB7",
+          descricao: "A gestão opera com processos em formalização, com avanços no planejamento estratégico mas ainda dependente dos gestores-chave. Indicadores de performance e rotinas de acompanhamento de resultados estão sendo estruturados.",
           caracteristicas: [
-            "Planejamento estratégico e orçamentário pouco formalizado, com atuação mais reativa;",
-            "Estrutura organizacional em definição, com responsabilidades parcialmente claras;",
-            "Baixa utilização de sistemas integrados e ferramentas analíticas de gestão.",
+            "Planejamento estratégico iniciado, com metas de curto prazo definidas;",
+            "Estrutura organizacional clara nos níveis superiores, com lacunas operacionais;",
+            "Adoção crescente de ferramentas gerenciais, sem integração plena.",
           ],
           subtemas: [
-            { nome: "Planejamento", score: 55 },
-            { nome: "Pessoas", score: 50 },
-            { nome: "Processos", score: 40 },
-            { nome: "Tecnologia", score: 35 },
+            { nome: "Planejamento", score: 68 },
+            { nome: "Pessoas", score: 62 },
+            { nome: "Processos", score: 55 },
+            { nome: "Tecnologia", score: 45 },
           ],
         },
         {
-          nome: "Propriedade", pct: 15, nivel: "Elementar", cor: "#E8A0A0",
-          descricao: "A propriedade apresenta baixa formalização das estruturas de governança societária, com Conselhos, acordos e estrutura societária pouco estruturados.",
+          nome: "Propriedade", pct: 38, nivel: "Informal", cor: "#E0860A",
+          descricao: "A propriedade apresenta baixa formalização das estruturas de governança societária. Conselhos, acordos societários e mecanismos de controle estão em estágio inicial ou ausentes.",
           caracteristicas: [
-            "Conselhos de Administração e de Sócios pouco ou nada formalizados;",
-            "Ausência de acordo de sócios/acionistas e de mecanismos de compliance estruturados;",
-            "Estrutura societária pouco alinhada aos objetivos patrimoniais e sucessórios.",
+            "Conselho de Administração ainda não instalado formalmente;",
+            "Ausência de acordo de sócios/acionistas estruturado;",
+            "Decisões societárias concentradas nos fundadores.",
           ],
           subtemas: [
-            { nome: "Conselho de Administração / Consultivo", score: 20 },
-            { nome: "Riscos e Compliance", score: 15 },
-            { nome: "Conselho de Sócios / Acionistas", score: 10 },
-            { nome: "Acordo de Sócios / Acionistas", score: 15 },
-            { nome: "Estrutura Societária", score: 15 },
+            { nome: "Conselho de Administração / Consultivo", score: 42 },
+            { nome: "Riscos e Compliance", score: 35 },
+            { nome: "Conselho de Sócios / Acionistas", score: 30 },
+            { nome: "Acordo de Sócios / Acionistas", score: 38 },
+            { nome: "Estrutura Societária", score: 40 },
           ],
         },
       ],
@@ -265,28 +305,150 @@ const indicadores = [
     avaliacaoConsultor: {
       autor: "Helena Costa",
       cargo: "Consultora",
-      data: "20/02/2025",
+      data: "15/05/2025",
       notaFinal: 4,
-      analiseGeral: "No geral, a empresa demonstra avanços relevantes na maturidade de governança, com destaque para a formalização de princípios e valores junto à família empresária. Os principais pontos de atenção estão concentrados na Propriedade, onde a ausência de Conselhos formalizados e de acordo entre sócios representa o maior risco para a continuidade do negócio. Recomenda-se priorizar, nos próximos 6 a 12 meses, a estruturação societária e os fóruns de governança, sem deixar de avançar na profissionalização da gestão.",
+      analiseGeral: "A Plantar Agro demonstra uma maturidade de governança consistente com empresas familiares em fase de transição para maior profissionalização. Os avanços na dimensão Família são encorajadores — há clareza de valores e uma cultura de respeito mútuo entre os sócios. Na Gestão, o grande desafio está na integração dos processos e na adoção plena de ferramentas que permitam acompanhar os resultados com mais rigor. A Propriedade é a dimensão que exige maior atenção nos próximos 12 meses: a formalização de um acordo de sócios e a instalação de um Conselho, mesmo que consultivo, são passos fundamentais para proteger o patrimônio e garantir a continuidade do negócio nas próximas gerações.",
       porTema: [
-        { tema: "Família", nota: 4, comentario: "A empresa demonstra avanços relevantes na formalização de princípios e valores. O Conselho de Família ainda precisa de maior ritualização para sustentar as decisões e preparar a sucessão das próximas gerações." },
-        { tema: "Gestão", nota: 3, comentario: "Recomendo priorizar a formalização do planejamento estratégico e orçamentário, além de avançar na estruturação organizacional e na adoção de ferramentas de gestão integradas." },
-        { tema: "Propriedade", nota: null, comentario: "Ainda não foi possível avaliar a propriedade em profundidade — recomenda-se uma reunião dedicada com os sócios para iniciar a formalização de acordos básicos sobre direitos e deveres." },
+        {
+          tema: "Família",
+          nota: 4,
+          comentario: "A empresa tem uma base sólida em termos de valores compartilhados. O próximo passo é transformar esses valores em documentos formais — Protocolo Familiar e Acordo de Família — e criar um fórum regular para discutir temas que envolvem a relação família-empresa. A preparação dos herdeiros é um ponto a ser iniciado com urgência.",
+        },
+        {
+          tema: "Gestão",
+          nota: 3,
+          comentario: "Recomendo priorizar a formalização do planejamento estratégico com horizonte de 3 anos, acompanhado por indicadores mensais de resultado. A estruturação de um Comitê de Gestão com reuniões mensais formais seria um avanço significativo. A área de Tecnologia merece atenção especial: há oportunidade de ganho de eficiência com sistemas integrados.",
+        },
+        {
+          tema: "Propriedade",
+          nota: null,
+          comentario: "Esta é a dimensão mais crítica no momento. Recomendo iniciar pela formalização de um acordo básico entre os sócios, definindo regras de entrada e saída, critérios de distribuição de dividendos e mecanismos de resolução de conflitos. A instalação de um Conselho Consultivo com membros externos pode ser um primeiro passo viável antes de um Conselho de Administração pleno.",
+        },
       ],
     },
-  },
-  {
-    id: 3,
-    nome: "Maturidade ESG",
-    criacao: "22/04/2025",
-    inicio: "22/04/2025",
-    fim: "31/08/2025",
-    status: "pendente",
-    respondentes: [
-      { nome: "Carlos Souza",    cargo: "CEO",         respondeu: false, data: null, score: null },
-      { nome: "Mariana Lima",    cargo: "CFO",         respondeu: false, data: null, score: null },
-      { nome: "Roberto Farias",  cargo: "COO",         respondeu: false, data: null, score: null },
-      { nome: "Patrícia Mendes", cargo: "Conselheira", respondeu: false, data: null, score: null },
+    entrevistas: [
+      {
+        respondente: "Carlos Souza",
+        cargo: "CEO",
+        data: "10/04/2025",
+        duracao: "1h40min",
+        formato: "presencial",
+        resumo: "Entrevista realizada na sede da empresa em São Paulo. Carlos demonstrou profundo conhecimento do negócio e visão clara sobre os desafios de curto e médio prazo. Mostrou abertura para processos de governança, mas sinalizou preocupação com a velocidade de implementação das mudanças em relação ao ritmo operacional da empresa.",
+        pontosFortes: [
+          "Visão estratégica clara e alinhada com o crescimento da empresa nos próximos 5 anos;",
+          "Reconhecimento explícito da importância de separar família e empresa nas decisões de gestão;",
+          "Engajamento genuíno com o processo de diagnóstico e abertura para mudanças.",
+        ],
+        pontosAtencao: [
+          "Centralização de decisões operacionais e estratégicas na figura do CEO;",
+          "Ausência de delegação formal para a segunda linha de gestão;",
+          "Resistência implícita à formalização de um Conselho com membros externos.",
+        ],
+        recomendacoes: "Iniciar um processo gradual de delegação estruturada, começando por definir alçadas claras por nível hierárquico. Propor a instalação de um Comitê Executivo como etapa anterior ao Conselho, para criar o hábito de decisão colegiada.",
+        gravacao: "https://drive.google.com/file/d/exemplo-gravacao-carlos",
+        transcricao: "https://docs.google.com/document/d/exemplo-transcricao-carlos",
+        anexos: [
+          { nome: "Ata da entrevista — Carlos Souza.pdf", url: "https://drive.google.com/file/d/exemplo-ata-carlos" },
+          { nome: "Materiais compartilhados pelo CEO.pdf", url: "https://drive.google.com/file/d/exemplo-materiais-carlos" },
+        ],
+      },
+      {
+        respondente: "Mariana Lima",
+        cargo: "CFO",
+        data: "11/04/2025",
+        duracao: "1h15min",
+        formato: "online",
+        resumo: "Entrevista realizada por videoconferência. Mariana apresentou domínio técnico da área financeira e trouxe dados concretos sobre os processos atuais. Foi a respondente mais favorável à implementação de controles formais e evidenciou frustração com a falta de processos estruturados em outras áreas da empresa.",
+        pontosFortes: [
+          "Área financeira com maior maturidade de processos em relação às demais áreas;",
+          "Capacidade analítica e disposição para construir indicadores de performance;",
+          "Visão realista sobre os riscos patrimoniais da ausência de um acordo de sócios.",
+        ],
+        pontosAtencao: [
+          "Pouca integração entre a área financeira e as demais áreas operacionais;",
+          "Ausência de processos de auditoria interna ou revisão periódica de controles;",
+          "Dependência de processos manuais para consolidação de informações.",
+        ],
+        recomendacoes: "Utilizar a área financeira como modelo para disseminar cultura de processos nas demais áreas. Iniciar implantação de sistema integrado de gestão (ERP), começando pelo módulo financeiro, com expansão gradual. Propor ao CEO a criação de um Comitê de Riscos.",
+        gravacao: "https://drive.google.com/file/d/exemplo-gravacao-mariana",
+        transcricao: "https://docs.google.com/document/d/exemplo-transcricao-mariana",
+        anexos: [
+          { nome: "Ata da entrevista — Mariana Lima.pdf", url: "https://drive.google.com/file/d/exemplo-ata-mariana" },
+        ],
+      },
+      {
+        respondente: "Roberto Farias",
+        cargo: "COO",
+        data: "15/04/2025",
+        duracao: "1h25min",
+        formato: "presencial",
+        resumo: "Entrevista realizada na unidade de Mato Grosso. Roberto é o principal responsável pela operação e tem visão privilegiada dos desafios do dia a dia. Demonstrou preocupação com a escalabilidade dos processos operacionais e reconheceu que o crescimento recente gerou lacunas de gestão que precisam ser endereçadas.",
+        pontosFortes: [
+          "Profundo conhecimento operacional e capacidade de gestão em ambientes complexos;",
+          "Relacionamento sólido com equipes de campo e parceiros logísticos;",
+          "Reconhecimento claro das lacunas operacionais e disposição para mudança.",
+        ],
+        pontosAtencao: [
+          "Ausência de manuais e procedimentos operacionais padronizados;",
+          "Alta dependência de decisões ad hoc sem registro formal;",
+          "Comunicação fragmentada entre as unidades regionais.",
+        ],
+        recomendacoes: "Priorizar a documentação dos principais processos operacionais. Implementar reuniões semanais estruturadas entre os gerentes de unidade com pauta e registro de deliberações. Criar um dashboard operacional simples com indicadores-chave de cada unidade.",
+        anexos: [
+          { nome: "Ata da entrevista — Roberto Farias.pdf", url: "https://drive.google.com/file/d/exemplo-ata-roberto" },
+          { nome: "Diagnóstico operacional — MT.pdf", url: "https://drive.google.com/file/d/exemplo-diag-roberto" },
+        ],
+      },
+      {
+        respondente: "Patrícia Mendes",
+        cargo: "Conselheira",
+        data: "17/04/2025",
+        duracao: "55min",
+        formato: "online",
+        resumo: "Entrevista realizada por videoconferência. Patrícia atua como conselheira independente e trouxe perspectiva externa valiosa sobre as práticas de governança da empresa. Identificou oportunidades claras de aprimoramento e compartilhou benchmarks de empresas familiares em estágios similares de desenvolvimento.",
+        pontosFortes: [
+          "Perspectiva externa isenta e embasada em boas práticas de governança corporativa;",
+          "Capacidade de identificar riscos estruturais que passam despercebidos internamente;",
+          "Disposição para atuar como mediadora em eventuais conflitos entre os sócios.",
+        ],
+        pontosAtencao: [
+          "Atuação do Conselho ainda informal, sem calendário anual e pauta estruturada;",
+          "Ausência de ata das deliberações do Conselho;",
+          "Baixo alinhamento entre os temas discutidos no Conselho e as prioridades estratégicas.",
+        ],
+        recomendacoes: "Formalizar o funcionamento do Conselho com regimento interno, calendário anual de reuniões e política de documentação. Definir um pacote de informações padrão (board pack) a ser enviado aos conselheiros antes de cada reunião. Considerar a ampliação do Conselho com mais um membro externo especializado em sucessão familiar.",
+        gravacao: "https://drive.google.com/file/d/exemplo-gravacao-patricia",
+        transcricao: "https://docs.google.com/document/d/exemplo-transcricao-patricia",
+        anexos: [
+          { nome: "Ata da entrevista — Patrícia Mendes.pdf", url: "https://drive.google.com/file/d/exemplo-ata-patricia" },
+          { nome: "Benchmark Conselho — empresas familiares.pdf", url: "https://drive.google.com/file/d/exemplo-benchmark-patricia" },
+        ],
+      },
+      {
+        respondente: "André Costa",
+        cargo: "Diretor TI",
+        data: "08/04/2025",
+        duracao: "1h05min",
+        formato: "online",
+        resumo: "Entrevista realizada por videoconferência. André apresentou diagnóstico detalhado da infraestrutura tecnológica da empresa e destacou o gap entre as demandas de crescimento e a capacidade atual dos sistemas. Demonstrou visão estratégica para a área de TI como habilitadora de governança e transparência.",
+        pontosFortes: [
+          "Clareza sobre o papel estratégico da tecnologia na habilitação da governança;",
+          "Capacidade técnica para implementar soluções integradas de gestão;",
+          "Alinhamento com a agenda de transformação digital da empresa.",
+        ],
+        pontosAtencao: [
+          "Sistemas legados fragmentados sem integração entre as áreas;",
+          "Ausência de política formal de segurança da informação e proteção de dados;",
+          "Baixo investimento histórico em infraestrutura de TI em relação ao porte da empresa.",
+        ],
+        recomendacoes: "Elaborar um plano de modernização tecnológica com priorização por impacto na governança e eficiência operacional. Iniciar imediatamente com a implementação de uma política básica de segurança da informação. Propor ao CEO um orçamento dedicado para TI como porcentagem da receita anual.",
+        gravacao: "https://drive.google.com/file/d/exemplo-gravacao-andre",
+        transcricao: "https://docs.google.com/document/d/exemplo-transcricao-andre",
+        anexos: [
+          { nome: "Ata da entrevista — André Costa.pdf", url: "https://drive.google.com/file/d/exemplo-ata-andre" },
+          { nome: "Mapeamento de sistemas — TI Plantar.pdf", url: "https://drive.google.com/file/d/exemplo-sistemas-andre" },
+        ],
+      },
     ],
   },
 ]
@@ -427,12 +589,28 @@ function gerarRespostas(score: number) {
   })
 }
 
-const documentos = [
-  { nome: "Contrato de Consultoria.pdf",  tamanho: "2.4 MB", data: "10/01/2025" },
-  { nome: "Relatório Diagnóstico Q1.pdf", tamanho: "5.1 MB", data: "02/04/2025" },
-  { nome: "Plano de Ação 2025.xlsx",      tamanho: "1.8 MB", data: "15/04/2025" },
-  { nome: "Ata Reunião Kickoff.docx",     tamanho: "0.5 MB", data: "11/01/2025" },
+type DocArquivo = { id: string; nome: string; tamanho: string; data: string }
+type DocPasta   = { id: string; nome: string; cor: string; arquivos: DocArquivo[] }
+
+const PASTAS_INICIAIS: DocPasta[] = [
+  { id: "contrato",     nome: "Contrato",                 cor: "#534AB7", arquivos: [
+    { id: "c1", nome: "Contrato de Consultoria.pdf",  tamanho: "2.4 MB", data: "10/01/2025" },
+  ]},
+  { id: "docs_cliente", nome: "Documentos do cliente",    cor: "#003D66", arquivos: [] },
+  { id: "atas",         nome: "Atas",                     cor: "#0F6E56", arquivos: [
+    { id: "a1", nome: "Ata Reunião Kickoff.docx",      tamanho: "0.5 MB", data: "11/01/2025" },
+    { id: "a2", nome: "Ata – Alinhamento Fase 2.docx", tamanho: "0.4 MB", data: "15/05/2025" },
+  ]},
+  { id: "entrevistas",  nome: "Entrevistas",              cor: "#C2410C", arquivos: [] },
+  { id: "docs_analise", nome: "Documentos para análise",  cor: "#6B21A8", arquivos: [
+    { id: "d1", nome: "Relatório Diagnóstico Q1.pdf",  tamanho: "5.1 MB", data: "02/04/2025" },
+    { id: "d2", nome: "Plano de Ação 2025.xlsx",       tamanho: "1.8 MB", data: "15/04/2025" },
+  ]},
+  { id: "pdi",          nome: "PDI",                      cor: "#0369A1", arquivos: [] },
 ]
+
+// legado — mantido por compatibilidade com AdicionarDocumentoDialog
+const documentos: { nome: string; tamanho: string; data: string }[] = []
 
 type UsuarioProjeto = { nome: string; cargo: string; email: string; whatsapp: string }
 
@@ -446,10 +624,36 @@ const usuariosIniciais: UsuarioProjeto[] = [
 
 // Reuniões realizadas (e agendadas) ao longo do projeto
 const reunioes: Reuniao[] = [
-  { titulo: "Kickoff do projeto", data: "11/01/2025", participantes: "Carlos Souza, Helena Costa", status: "realizada", tipo: "online", documento: "https://docs.google.com/document/d/kickoff-ata" },
-  { titulo: "Apresentação do questionário — Compliance", data: "12/02/2025", participantes: "Carlos Souza, André Costa, Helena Costa", status: "realizada", tipo: "online", documento: "https://drive.google.com/recordings/apresentacao-compliance" },
-  { titulo: "Devolutiva do resultado — Compliance", data: "20/02/2025", participantes: "Diretoria, Helena Costa", status: "realizada", tipo: "presencial" },
-  { titulo: "Alinhamento — Maturidade de Governança", data: "—", participantes: "—", status: "agendar", tipo: "online" },
+  {
+    titulo: "Kickoff do projeto",
+    data: "11/01/2025", horario: "10:00",
+    participantes: ["Carlos Souza", "Helena Costa"],
+    status: "realizada", tipo: "online",
+    documento: "https://docs.google.com/document/d/kickoff-ata",
+    remarcacoes: [],
+  },
+  {
+    titulo: "Apresentação do questionário — Compliance",
+    data: "12/02/2025", horario: "14:00",
+    participantes: ["Carlos Souza", "André Costa", "Helena Costa"],
+    status: "realizada", tipo: "online",
+    documento: "https://drive.google.com/recordings/apresentacao-compliance",
+    remarcacoes: [],
+  },
+  {
+    titulo: "Devolutiva do resultado — Compliance",
+    data: "20/02/2025", horario: "09:30",
+    participantes: ["Diretoria", "Helena Costa"],
+    status: "realizada", tipo: "presencial",
+    remarcacoes: [],
+  },
+  {
+    titulo: "Alinhamento — Maturidade de Governança",
+    data: "", horario: "",
+    participantes: [],
+    status: "agendada", tipo: "online",
+    remarcacoes: [],
+  },
 ]
 
 // ── Helpers ─────────────────────────────────────────────────────
@@ -815,7 +1019,7 @@ function UnidadesMap({
                 </div>
                 <div className="text-right shrink-0 pl-2">
                   <p className="text-xs font-bold">{u.score}%</p>
-                  <Badge variant="gray" className="text-[9px]">{nivel.nome}</Badge>
+                  <Badge variant="gray" className="text-[10px]">{nivel.nome}</Badge>
                 </div>
               </button>
             )
@@ -950,7 +1154,8 @@ function IndicadorDetail({
   onBack: () => void
 }) {
   const { toast } = useToast()
-  const [view, setView] = useState<"respondentes" | "resultados">("respondentes")
+  const [view, setView] = useState<"respondentes" | "resultados" | "analise" | "entrevistas">("respondentes")
+  const [entrevistaAberta, setEntrevistaAberta] = useState<string | null>(null)
   const [novoComentario, setNovoComentario] = useState("")
   const [comentarios, setComentarios] = useState<string[]>([])
   const [selectedRespondente, setSelectedRespondente] = useState<typeof indicador.respondentes[number] | null>(null)
@@ -975,8 +1180,9 @@ function IndicadorDetail({
   const responderam = indicador.respondentes.filter(r => r.respondeu).length
   const total       = indicador.respondentes.length
   const concluido   = indicador.status === "concluido"
-  const resultado   = "resultado" in indicador ? indicador.resultado : undefined
-  const avaliacao   = "avaliacaoConsultor" in indicador ? indicador.avaliacaoConsultor : undefined
+  const resultado   = indicador.resultado
+  const avaliacao   = indicador.avaliacaoConsultor
+  const entrevistas = indicador.entrevistas ?? []
   const respondidos = indicador.respondentes.filter(r => r.respondeu && r.score !== null)
 
   return (
@@ -1001,8 +1207,8 @@ function IndicadorDetail({
         <Badge variant={statusVariant(indicador.status)}>{statusLabel(indicador.status)}</Badge>
       </div>
 
-      {/* Sub-tabs: Respondentes / Resultados */}
-      <div className="flex items-center gap-1 bg-secondary/60 rounded-lg p-1 w-fit">
+      {/* Sub-tabs */}
+      <div className="flex items-center gap-1 bg-secondary/60 rounded-lg p-1 w-fit flex-wrap">
         <button
           onClick={() => setView("respondentes")}
           className={`flex items-center gap-1.5 px-3 h-7 rounded-md text-xs font-medium transition-colors ${
@@ -1019,6 +1225,26 @@ function IndicadorDetail({
         >
           <BarChart2 size={13} /> Resultados
         </button>
+        {avaliacao && (
+          <button
+            onClick={() => setView("analise")}
+            className={`flex items-center gap-1.5 px-3 h-7 rounded-md text-xs font-medium transition-colors ${
+              view === "analise" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Sparkles size={13} /> Análise do Consultor
+          </button>
+        )}
+        {entrevistas.length > 0 && (
+          <button
+            onClick={() => setView("entrevistas")}
+            className={`flex items-center gap-1.5 px-3 h-7 rounded-md text-xs font-medium transition-colors ${
+              view === "entrevistas" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <MessageSquare size={13} /> Entrevistas ({entrevistas.length})
+          </button>
+        )}
       </div>
 
       {/* ── Respondentes view ────────────────────────────────────── */}
@@ -1246,7 +1472,7 @@ function IndicadorDetail({
                         <p className="text-lg font-bold leading-none" style={{ color: nivel.cor === "#C9CDD6" || nivel.cor === "#A9AEBB" ? "#7A8194" : nivel.cor }}>
                           {score}%
                         </p>
-                        <Badge variant="gray" className="text-[9px]">{nivel.nome}</Badge>
+                        <Badge variant="gray" className="text-[10px]">{nivel.nome}</Badge>
                       </button>
                     )
                   })}
@@ -1259,7 +1485,7 @@ function IndicadorDetail({
                   <div className="px-5 py-3 border-b border-border flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <div className="w-7 h-7 rounded-full bg-[#EEEDFE] flex items-center justify-center shrink-0">
-                        <span className="text-[9px] font-bold text-[#534AB7]">{initials(avaliacao.autor)}</span>
+                        <span className="text-[10px] font-bold text-[#534AB7]">{initials(avaliacao.autor)}</span>
                       </div>
                       <div>
                         <p className="text-sm font-semibold">Avaliação do Consultor</p>
@@ -1354,6 +1580,197 @@ function IndicadorDetail({
         </div>
       )}
 
+      {/* ── Análise do Consultor ─────────────────────────────────── */}
+      {view === "analise" && avaliacao && (
+        <div className="space-y-4">
+          {/* Header do consultor */}
+          <Card className="p-5">
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                <span className="text-sm font-bold text-[#534AB7]">{initials(avaliacao.autor)}</span>
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-semibold">{avaliacao.autor}</p>
+                <p className="text-xs text-muted-foreground">{avaliacao.cargo} · Análise emitida em {avaliacao.data}</p>
+                <div className="flex items-center gap-1 mt-2">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star key={i} size={14} className={i < avaliacao.notaFinal ? "fill-amber-400 text-amber-400" : "text-border"} />
+                  ))}
+                  <span className="text-xs text-muted-foreground ml-1">Nota final: {avaliacao.notaFinal}/5</span>
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 pt-4 border-t border-border">
+              <p className="text-xs font-semibold mb-2">Análise Geral</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">{avaliacao.analiseGeral}</p>
+            </div>
+          </Card>
+
+          {/* Comentários por tema */}
+          <Card className="overflow-hidden">
+            <div className="px-5 py-3 border-b border-border">
+              <p className="text-sm font-semibold">Comentários por Tema</p>
+            </div>
+            <div className="divide-y divide-border">
+              {avaliacao.porTema.map((p, i) => (
+                <div key={i} className="px-5 py-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-md bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                        <Sparkles size={11} className="text-[#534AB7]" />
+                      </div>
+                      <p className="text-xs font-semibold">{p.tema}</p>
+                    </div>
+                    {p.nota !== null ? (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {Array.from({ length: 5 }).map((_, si) => (
+                          <Star key={si} size={11} className={si < p.nota! ? "fill-amber-400 text-amber-400" : "text-border"} />
+                        ))}
+                        <span className="text-[11px] text-muted-foreground ml-1">{p.nota}/5</span>
+                      </div>
+                    ) : (
+                      <Badge variant="gray" className="text-[10px]">Não pontuado</Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed pl-8">{p.comentario}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ── Entrevistas ──────────────────────────────────────────── */}
+      {view === "entrevistas" && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Relatórios das entrevistas em profundidade realizadas com os respondentes do diagnóstico.
+          </p>
+          {entrevistas.map((e, i) => {
+            const isOpen = entrevistaAberta === e.respondente
+            return (
+              <Card key={i} className="overflow-hidden">
+                <button
+                  onClick={() => setEntrevistaAberta(isOpen ? null : e.respondente)}
+                  className="w-full flex items-center justify-between px-5 py-4 hover:bg-secondary/30 transition-colors text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                      <span className="text-[10px] font-bold text-[#534AB7]">{initials(e.respondente)}</span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{e.respondente}</p>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        <span className="text-[11px] text-muted-foreground">{e.cargo}</span>
+                        <span className="text-[11px] text-muted-foreground">·</span>
+                        <span className="text-[11px] text-muted-foreground">{e.data}</span>
+                        <span className="text-[11px] text-muted-foreground">·</span>
+                        <span className="text-[11px] text-muted-foreground">{e.duracao}</span>
+                        <Badge variant="gray" className="text-[10px] gap-1">
+                          {e.formato === "presencial" ? <MapPin size={9} /> : <Video size={9} />}
+                          {e.formato}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronDown size={15} className={cn("text-muted-foreground shrink-0 transition-transform", isOpen && "rotate-180")} />
+                </button>
+
+                {isOpen && (
+                  <div className="border-t border-border px-5 py-4 space-y-4">
+                    {/* Resumo */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Resumo</p>
+                      <p className="text-xs text-muted-foreground leading-relaxed">{e.resumo}</p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      {/* Pontos fortes */}
+                      <div className="rounded-lg bg-[#F7FDF2] border border-[#DCFCE7] p-3.5">
+                        <div className="flex items-center gap-1.5 mb-2">
+                          <CheckCircle2 size={12} className="text-[#3B7A14]" />
+                          <p className="text-[11px] font-semibold text-[#3B7A14]">Pontos Fortes</p>
+                        </div>
+                        <div className="space-y-1.5">
+                          {e.pontosFortes.map((p, pi) => (
+                            <p key={pi} className="text-[11px] text-muted-foreground leading-relaxed">{p}</p>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Pontos de atenção */}
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 p-3.5">
+                        <div className="flex items-center gap-1.5 mb-2">
+                          <Clock size={12} className="text-amber-600" />
+                          <p className="text-[11px] font-semibold text-amber-700">Pontos de Atenção</p>
+                        </div>
+                        <div className="space-y-1.5">
+                          {e.pontosAtencao.map((p, pi) => (
+                            <p key={pi} className="text-[11px] text-muted-foreground leading-relaxed">{p}</p>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Recomendações */}
+                    <div className="rounded-lg bg-[#F8F7FF] border border-[#EEEDFE] p-3.5">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <Sparkles size={12} className="text-[#534AB7]" />
+                        <p className="text-[11px] font-semibold text-[#534AB7]">Recomendações</p>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">{e.recomendacoes}</p>
+                    </div>
+
+                    {/* Links e anexos */}
+                    {(e.gravacao || e.transcricao || (e.anexos && e.anexos.length > 0)) && (
+                      <div className="pt-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground mb-2">Arquivos e Links</p>
+                        <div className="flex flex-wrap gap-2">
+                          {e.gravacao && (
+                            <a
+                              href={e.gravacao}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-border bg-card text-xs font-medium hover:bg-secondary/50 hover:border-primary/40 transition-colors"
+                            >
+                              <Video size={11} className="text-[#534AB7]" />
+                              Gravação
+                            </a>
+                          )}
+                          {e.transcricao && (
+                            <a
+                              href={e.transcricao}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-border bg-card text-xs font-medium hover:bg-secondary/50 hover:border-primary/40 transition-colors"
+                            >
+                              <ScrollText size={11} className="text-[#534AB7]" />
+                              Transcrição
+                            </a>
+                          )}
+                          {e.anexos?.map((a, ai) => (
+                            <a
+                              key={ai}
+                              href={a.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-border bg-card text-xs font-medium hover:bg-secondary/50 hover:border-primary/40 transition-colors max-w-[220px]"
+                            >
+                              <Paperclip size={11} className="text-muted-foreground shrink-0" />
+                              <span className="truncate">{a.nome}</span>
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
       <ConfirmDialog
         open={!!notificando}
         onOpenChange={(v) => !v && setNotificando(null)}
@@ -1367,7 +1784,13 @@ function IndicadorDetail({
 }
 
 // ── Visão Geral ─────────────────────────────────────────────────
-function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
+type PhaseStats = { faseNum: number; nome: string; total: number; concluido: number }
+function VisaoGeral({ empresa, phaseStats }: { empresa: typeof empresasData[string]; phaseStats?: PhaseStats[] }) {
+  // CNH (multi-unidade) gets its own dedicated Visão Geral
+  if (empresa.tipo === "multi-unidade") {
+    return <CnhVisaoGeral />
+  }
+
   const { toast } = useToast()
   const [unidadeSelecionada, setUnidadeSelecionada] = useState<Unidade | null>(empresa.unidades?.[0] ?? null)
   const [notificando, setNotificando] = useState<string | null>(null)
@@ -1387,9 +1810,26 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
   ]
   const avancoMedio = Math.round(projetos.reduce((acc, p) => acc + p.progresso, 0) / projetos.length)
 
+  const hoje = new Date()
+  // Próximas atividades: não concluídas cuja data de início ainda não passou (planejadas)
   const proximasAtividades = fasesIniciais
-    .flatMap(f => f.atividades.filter(a => !a.concluida).slice(0, 1).map(a => ({ fase: f.nome, atividade: a.nome })))
-  const reunioesAgendar = reunioes.filter(r => r.status === "agendar")
+    .flatMap(f => f.atividades
+      .filter(a => !a.concluida && parseDataBR(a.inicio) > hoje)
+      .map(a => ({ fase: f.nome, atividade: a.nome, inicio: a.inicio, tipo: "atividade" as const }))
+    )
+    .sort((a, b) => parseDataBR(a.inicio).getTime() - parseDataBR(b.inicio).getTime())
+    .slice(0, 5)
+
+  // Reuniões agendadas futuras (próximas)
+  const reunioesProximas = reunioes.filter(r => r.status === "agendada").slice(0, 2)
+
+  // Requer atenção: atividades atrasadas/não realizadas
+  const atividadesAtencao = acoesNecessarias(fasesIniciais)
+    .filter(a => a.status === "nao_realizado")
+    .slice(0, 4)
+
+  // Reuniões desmarcadas / a agendar
+  const reunioesAgendar = reunioes.filter(r => r.status === "agendada")
 
   return (
     <div className="p-5 space-y-5">
@@ -1407,7 +1847,7 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
               <div className="flex-1 flex flex-col justify-center gap-3">
                 {fasesDocumentos.map(f => (
                   <div key={f.numero} className="flex items-center gap-2">
-                    <div className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[9px] font-bold
+                    <div className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-bold
                       ${f.status === "concluido" ? "bg-[#E8F5D6] text-[#3B6D11]" : f.status === "em_andamento" ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"}`}>
                       {f.numero}
                     </div>
@@ -1500,75 +1940,205 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
             <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
               <Briefcase size={18} className="text-muted-foreground" />
             </div>
-            <p className="text-xs font-semibold text-muted-foreground">Avanço do Projeto</p>
-            <p className="text-[11px] text-muted-foreground">Nenhum projeto criado</p>
+            <p className="text-xs font-semibold text-muted-foreground">Próximas Atividades</p>
+            <p className="text-[11px] text-muted-foreground">Configure o cronograma para ver as atividades</p>
           </Card>
           <Card className="p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[180px]">
             <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
               <CalendarDays size={18} className="text-muted-foreground" />
             </div>
-            <p className="text-xs font-semibold text-muted-foreground">Atividades Previstas</p>
-            <p className="text-[11px] text-muted-foreground">Configure o cronograma para ver as atividades</p>
+            <p className="text-xs font-semibold text-muted-foreground">Requer Atenção</p>
+            <p className="text-[11px] text-muted-foreground">Nenhum item crítico no momento</p>
           </Card>
         </div>
       ) : (
+      <>
+      {/* ── Banner de atenção (só aparece quando há itens críticos) ── */}
+      {!empresa.novo && !empresa.tipoDocumentos && atividadesAtencao.length > 0 && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-red-200 bg-red-50">
+          <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center shrink-0">
+            <AlertTriangle size={15} className="text-red-600" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-red-800">
+              {atividadesAtencao.length} atividade{atividadesAtencao.length > 1 ? "s" : ""} não realizad{atividadesAtencao.length > 1 ? "as" : "a"} — ação necessária
+            </p>
+            <p className="text-xs text-red-600 truncate mt-0.5">
+              {atividadesAtencao.slice(0, 2).map(a => a.atividade.nome).join(" · ")}
+              {atividadesAtencao.length > 2 ? ` · +${atividadesAtencao.length - 2} mais` : ""}
+            </p>
+          </div>
+          <span className="text-[10px] font-bold text-red-500 shrink-0 uppercase tracking-wide">Ver abaixo ↓</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-4 gap-4">
-        <Card className="p-4 flex flex-col">
-          <p className="text-sm font-semibold mb-1">Nível de Governança Atual</p>
-          <div className="flex-1 flex items-center">
+        {/* Score de Governança */}
+        <Card className={cn(
+          "p-5 h-56 flex flex-col overflow-hidden",
+          empresa.score > 0 && empresa.score < 60 ? "border-amber-200" : ""
+        )}>
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Score de Governança</p>
+            {empresa.score > 0 && (() => {
+              const s = empresa.score
+              const cfg = s >= 80 ? { label: "Excelente", cls: "bg-green-50 text-green-700 border-green-200" }
+                : s >= 60 ? { label: "Bom", cls: "bg-blue-50 text-blue-700 border-blue-200" }
+                : s >= 40 ? { label: "Em desenvolvimento", cls: "bg-amber-50 text-amber-700 border-amber-200" }
+                : { label: "Crítico", cls: "bg-red-50 text-red-700 border-red-200" }
+              return (
+                <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0", cfg.cls)}>
+                  {cfg.label}
+                </span>
+              )
+            })()}
+          </div>
+          <div className="flex-1 flex items-center justify-center">
             <GaugeChart pct={empresa.score} />
           </div>
         </Card>
 
-        <Card className="p-4 flex flex-col">
-          <p className="text-sm font-semibold mb-1">Status dos Indicadores</p>
-          <div className="flex-1 flex items-center">
-            <StatusIndicadoresDonut counts={statusCounts} total={projetos.length} />
+
+        {/* Próximas Atividades */}
+        <Card className="p-5 h-56 flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-1.5">
+              <CalendarDays size={13} className="text-primary" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary/90">Próximas atividades</span>
+            </div>
           </div>
+          {proximasAtividades.length === 0 ? (
+            <p className="text-xs text-muted-foreground mt-2">Nenhuma atividade planejada.</p>
+          ) : (
+            <div className="space-y-2 flex-1 overflow-y-auto pr-0.5">
+              {proximasAtividades.map((a, i) => (
+                <div
+                  key={i}
+                  className="group flex items-start gap-2.5 rounded-lg border border-[#EEEDFE] bg-[#F8F7FF] px-3 py-2.5 transition-all duration-150 ease-out hover:translate-x-0.5 hover:shadow-sm hover:border-primary/30"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold leading-snug truncate">{a.atividade}</p>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">{a.fase}</p>
+                    <span className="text-[11px] font-bold text-primary">Início {a.inicio}</span>
+                  </div>
+                  <ChevronRight size={14} className="shrink-0 mt-0.5 text-primary/30 opacity-30 transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-80" />
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
 
-        <Card className="p-4 flex flex-col">
-          <p className="text-sm font-semibold mb-1">Avanço do Projeto</p>
-          <div className="flex-1 flex items-center">
-            <AvancoProjeto pct={avancoMedio} />
+        {/* Informações do Projeto */}
+        <Card className="p-5 h-56 flex flex-col overflow-hidden">
+          <div className="flex items-center gap-1.5 mb-3">
+            <Briefcase size={13} className="text-primary" />
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary/90">Projeto</span>
           </div>
-        </Card>
-
-        <Card className="p-4 flex flex-col overflow-hidden">
-          <p className="text-sm font-semibold mb-3">Atividades Previstas</p>
           <div className="space-y-2.5 flex-1">
-            {reunioesAgendar.map((r, i) => (
-              <div key={`r-${i}`} className="flex items-start gap-2">
-                <div className="w-6 h-6 rounded-md bg-secondary flex items-center justify-center shrink-0 mt-0.5">
-                  <Video size={11} className="text-secondary-foreground" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium leading-snug truncate">{r.titulo}</p>
-                  <p className="text-[10px] text-muted-foreground">A agendar</p>
-                </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-0.5">Consultor</p>
+              <p className="text-xs font-semibold">{empresa.consultor}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-0.5">Setor</p>
+              <p className="text-xs font-semibold">{empresa.setor}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-0.5">Início</p>
+                <p className="text-xs font-semibold">{empresa.inicio}</p>
               </div>
-            ))}
-            {proximasAtividades.map((a, i) => (
-              <div key={`a-${i}`} className="flex items-start gap-2">
-                <div className="w-6 h-6 rounded-md bg-secondary flex items-center justify-center shrink-0 mt-0.5">
-                  <Circle size={11} className="text-secondary-foreground" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium leading-snug truncate">{a.atividade}</p>
-                  <p className="text-[10px] text-muted-foreground truncate">{a.fase}</p>
-                </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-0.5">Término</p>
+                <p className="text-xs font-semibold">{empresa.fim}</p>
               </div>
-            ))}
-            {reunioesAgendar.length === 0 && proximasAtividades.length === 0 && (
-              <p className="text-[11px] text-muted-foreground">Nenhuma atividade pendente</p>
-            )}
+            </div>
+            <div className="pt-2 border-t border-border">
+              {atividadesAtencao.length === 0 ? (
+                <div className="flex items-center gap-1.5 text-green-700">
+                  <CheckCircle2 size={12} />
+                  <span className="text-[11px] font-semibold">Projeto no prazo</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-red-600">
+                  <AlertTriangle size={12} />
+                  <span className="text-[11px] font-semibold">
+                    {atividadesAtencao.length} atividade{atividadesAtencao.length > 1 ? "s" : ""} em atraso
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
+        </Card>
+
+        {/* Requer Atenção */}
+        <Card className={cn(
+          "p-5 h-56 flex flex-col overflow-hidden transition-colors",
+          atividadesAtencao.some(a => a.status === "nao_realizado") ? "border-red-200" : ""
+        )}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-1.5">
+              <AlertTriangle size={13} className="text-amber-600" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-amber-600/90">Requer atenção</span>
+            </div>
+          </div>
+          {atividadesAtencao.length === 0 && reunioesAgendar.length === 0 ? (
+            <p className="text-xs text-muted-foreground mt-2">Nenhum item crítico no momento.</p>
+          ) : (
+            <div className="space-y-2 flex-1 overflow-y-auto pr-0.5">
+              {reunioesAgendar.map((r, i) => (
+                <div
+                  key={`r-${i}`}
+                  className="group flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 transition-all duration-150 ease-out hover:translate-x-0.5 hover:shadow-sm hover:border-amber-300 hover:bg-amber-100/70"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold leading-snug truncate">{r.titulo}</p>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">{r.participantes}</p>
+                    <span className="text-[11px] font-bold text-amber-700">Reunião a reagendar</span>
+                  </div>
+                  <ChevronRight size={14} className="shrink-0 mt-0.5 text-amber-600 opacity-30 transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-80" />
+                </div>
+              ))}
+              {atividadesAtencao.map((acao, i) => {
+                const isUrgente = acao.status === "nao_realizado"
+                return (
+                  <div
+                    key={`at-${i}`}
+                    className={`group flex items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-all duration-150 ease-out hover:translate-x-0.5 hover:shadow-sm ${
+                      isUrgente
+                        ? "border-red-200 bg-red-50 hover:border-red-300 hover:bg-red-100/70"
+                        : "border-amber-200 bg-amber-50 hover:border-amber-300 hover:bg-amber-100/70"
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold leading-snug truncate">{acao.atividade.nome}</p>
+                      <p className="text-[11px] text-muted-foreground truncate mt-0.5">{acao.fase}</p>
+                      <span className={`text-[11px] font-bold ${isUrgente ? "text-red-600" : "text-amber-700"}`}>
+                        {ATIVIDADE_STATUS_LABEL[acao.status]}
+                      </span>
+                    </div>
+                    <ChevronRight size={14} className={`shrink-0 mt-0.5 opacity-30 transition-all duration-150 group-hover:translate-x-1 group-hover:opacity-80 ${isUrgente ? "text-red-500" : "text-amber-600"}`} />
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </Card>
       </div>
+      </>
       )}
 
       {/* Gantt */}
-      {!empresa.novo && !empresa.tipoDocumentos && <CronogramaGantt />}
+      {!empresa.novo && !empresa.tipoDocumentos && (
+        <>
+          <div className="flex items-center gap-2 pt-1">
+            <CalendarDays size={14} className="text-muted-foreground" />
+            <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Cronograma de Fases</p>
+            <div className="flex-1 h-px bg-border" />
+          </div>
+          <CronogramaGantt phaseStats={phaseStats} />
+        </>
+      )}
 
       {/* Mapa de unidades */}
       {empresa.unidades && empresa.unidades.length > 1 && (
@@ -1576,6 +2146,11 @@ function VisaoGeral({ empresa }: { empresa: typeof empresasData[string] }) {
       )}
 
       {/* Histórico de respostas + Atividade na plataforma */}
+      <div className="flex items-center gap-2 pt-1">
+        <Users size={14} className="text-muted-foreground" />
+        <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Engajamento do Cliente</p>
+        <div className="flex-1 h-px bg-border" />
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Histórico */}
         <Card className="overflow-hidden">
@@ -2135,27 +2710,35 @@ function CronogramaTab() {
   const empresaAtual = empresasData[empresaId]
   const isNova = empresaAtual?.novo === true
 
-  // Cada projeto da empresa tem seu próprio cronograma (fases + atividades).
-  // O projeto "Diagnóstico de Governança Corporativa" já vem com o cronograma-modelo preenchido.
-  const [cronogramas, setCronogramas] = useState<Record<number, Fase[]>>(() => (
-    isNova ? {} : {
-      [projetos[0].id]: fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: a.adendos.map(ad => ({ ...ad })) })) })),
-    }
-  ))
-  const [projetoId, setProjetoId] = useState<number>(projetos[0].id)
-  const fases = cronogramas[projetoId] ?? []
-  const setFases = (updater: Fase[] | ((prev: Fase[]) => Fase[])) => {
-    setCronogramas(prev => ({
-      ...prev,
-      [projetoId]: typeof updater === "function" ? (updater as (prev: Fase[]) => Fase[])(prev[projetoId] ?? []) : updater,
-    }))
-  }
+  // Fases compartilhadas com o Kanban via contexto
+  const { cronogramaFases: fases, setCronogramaFases: setFases } = useKanban()
   const [reunioesState, setReunioesState] = useState<Reuniao[]>(() => reunioes.map(r => ({ ...r })))
   const [editFase, setEditFase] = useState<string | null>(null)
   const [editAtividade, setEditAtividade] = useState<string | null>(null)
   const [remarcando, setRemarcando] = useState<string | null>(null)
   const [excluindo, setExcluindo] = useState<{ faseId: string; atividadeId: string } | null>(null)
-  const [editReuniao, setEditReuniao] = useState<number | null>(null)
+
+  // ── Dialog: Nova/Editar Reunião ──────────────────────────────────
+  const [reuniaoDialogOpen, setReuniaoDialogOpen]     = useState(false)
+  const [reuniaoDialogEditIdx, setReuniaoDialogEditIdx] = useState<number | null>(null)
+  const [rdTitulo, setRdTitulo]                       = useState("")
+  const [rdData, setRdData]                           = useState("")
+  const [rdHorario, setRdHorario]                     = useState("")
+  const [rdTipo, setRdTipo]                           = useState<ReuniaoTipo>("online")
+  const [rdParticipantes, setRdParticipantes]         = useState<string[]>([])
+  const [rdParticipanteInput, setRdParticipanteInput] = useState("")
+  const [rdAtividade, setRdAtividade]                 = useState("")
+
+  // ── Dialog: Remarcar ─────────────────────────────────────────────
+  const [remarcarIdx, setRemarcarIdx]   = useState<number | null>(null)
+  const [rmDataNova, setRmDataNova]     = useState("")
+  const [rmHorarioNovo, setRmHorarioNovo] = useState("")
+  const [rmMotivo, setRmMotivo]         = useState("")
+
+  // ── Dialog: Cancelar ─────────────────────────────────────────────
+  const [cancelarIdx, setCancelarIdx]   = useState<number | null>(null)
+  const [clMotivo, setClMotivo]         = useState("")
+  const [clResponsavel, setClResponsavel] = useState<"cliente" | "gonext">("cliente")
 
   const novoId = () => Math.random().toString(36).slice(2, 9)
 
@@ -2228,21 +2811,95 @@ function CronogramaTab() {
 
   const removeReuniao = (i: number) => {
     setReunioesState(prev => prev.filter((_, idx) => idx !== i))
-    setEditReuniao(null)
   }
 
-  const addReuniao = () => {
-    setEditReuniao(reunioesState.length)
-    setReunioesState(prev => [...prev, { titulo: "Nova reunião", data: "—", participantes: "—", status: "agendar", tipo: "online" }])
+  const openNovaReuniaoDialog = () => {
+    setReuniaoDialogEditIdx(null)
+    setRdTitulo(""); setRdData(""); setRdHorario(""); setRdTipo("online")
+    setRdParticipantes([]); setRdParticipanteInput(""); setRdAtividade("")
+    setReuniaoDialogOpen(true)
   }
+
+  const openEditReuniaoDialog = (i: number) => {
+    const r = reunioesState[i]
+    setReuniaoDialogEditIdx(i)
+    setRdTitulo(r.titulo); setRdData(r.data); setRdHorario(r.horario)
+    setRdTipo(r.tipo); setRdParticipantes([...r.participantes])
+    setRdAtividade(r.atividadeVinculadaId ?? ""); setRdParticipanteInput("")
+    setReuniaoDialogOpen(true)
+  }
+
+  const saveReuniaoDialog = () => {
+    const base: Reuniao = {
+      titulo: rdTitulo.trim() || "Nova reunião",
+      data: rdData, horario: rdHorario,
+      participantes: rdParticipantes,
+      status: "agendada", tipo: rdTipo,
+      atividadeVinculadaId: rdAtividade || undefined,
+      remarcacoes: [],
+    }
+    if (reuniaoDialogEditIdx !== null) {
+      setReunioesState(prev => prev.map((r, i) => i !== reuniaoDialogEditIdx ? r : {
+        ...r, titulo: base.titulo, data: base.data, horario: base.horario,
+        participantes: base.participantes, tipo: base.tipo,
+        atividadeVinculadaId: base.atividadeVinculadaId,
+      }))
+      toast({ title: "Reunião atualizada", variant: "info" })
+    } else {
+      setReunioesState(prev => [...prev, base])
+      toast({ title: "Reunião criada" })
+    }
+    setReuniaoDialogOpen(false)
+  }
+
+  const addParticipante = () => {
+    const nome = rdParticipanteInput.trim()
+    if (!nome) return
+    setRdParticipantes(prev => [...prev, nome])
+    setRdParticipanteInput("")
+  }
+
+  const openRemarcar = (i: number) => {
+    const r = reunioesState[i]
+    setRemarcarIdx(i); setRmDataNova(r.data); setRmHorarioNovo(r.horario); setRmMotivo("")
+  }
+
+  const saveRemarcar = () => {
+    if (remarcarIdx === null) return
+    const r = reunioesState[remarcarIdx]
+    const hoje = new Date().toLocaleDateString("pt-BR")
+    const reg: ReuniaoRemarcacao = {
+      dataAnterior: r.data, horarioAnterior: r.horario,
+      dataNova: rmDataNova, horarioNovo: rmHorarioNovo,
+      motivo: rmMotivo, registradoEm: hoje,
+    }
+    setReunioesState(prev => prev.map((r, i) => i !== remarcarIdx ? r : {
+      ...r, data: rmDataNova, horario: rmHorarioNovo,
+      remarcacoes: [...r.remarcacoes, reg], status: "agendada",
+    }))
+    setRemarcarIdx(null)
+    toast({ title: "Reunião remarcada", description: "Histórico registrado.", variant: "info" })
+  }
+
+  const saveCancelar = () => {
+    if (cancelarIdx === null) return
+    const hoje = new Date().toLocaleDateString("pt-BR")
+    setReunioesState(prev => prev.map((r, i) => i !== cancelarIdx ? r : {
+      ...r, status: "cancelada",
+      cancelamento: { motivo: clMotivo, responsavel: clResponsavel, registradoEm: hoje },
+    }))
+    setCancelarIdx(null)
+    toast({ title: "Reunião cancelada", description: "Cancelamento registrado com justificativa.", variant: "info" })
+  }
+
+  // alias para manter compatibilidade com botão "Nova reunião"
+  const addReuniao = openNovaReuniaoDialog
 
   const googleCalendarUrl = (r: Reuniao) =>
-    `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(r.titulo)}&details=${encodeURIComponent(`Participantes: ${r.participantes}`)}`
+    `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(r.titulo)}&details=${encodeURIComponent(`Participantes: ${r.participantes.join(", ")}`)}`
 
   const outlookCalendarUrl = (r: Reuniao) =>
-    `https://outlook.office.com/calendar/0/deeplink/compose?subject=${encodeURIComponent(r.titulo)}&body=${encodeURIComponent(`Participantes: ${r.participantes}`)}&path=/calendar/action/compose&rru=addevent`
-
-  const projetoAtivo = projetos.find(p => p.id === projetoId)
+    `https://outlook.office.com/calendar/0/deeplink/compose?subject=${encodeURIComponent(r.titulo)}&body=${encodeURIComponent(`Participantes: ${r.participantes.join(", ")}`)}&path=/calendar/action/compose&rru=addevent`
 
   if (isNova) {
     return (
@@ -2313,11 +2970,6 @@ function CronogramaTab() {
 
   return (
     <div className="p-5 space-y-4">
-      {/* Plano de Trabalho — fases e entregáveis */}
-      <Card className="p-5">
-        <PlanoFases fases={fasesPlano} />
-      </Card>
-
       {/* Fases e atividades */}
       <Card className="overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
@@ -2336,7 +2988,7 @@ function CronogramaTab() {
         {fases.length === 0 ? (
           <div className="px-5 py-8 text-center">
             <p className="text-xs text-muted-foreground">
-              Nenhuma fase cadastrada para o projeto &quot;{projetoAtivo?.nome}&quot;. Clique em &quot;Nova fase&quot; para começar a montar o cronograma do zero.
+              Nenhuma fase cadastrada. Clique em &quot;Nova fase&quot; para começar a montar o cronograma do zero.
             </p>
           </div>
         ) : (
@@ -2481,23 +3133,79 @@ function CronogramaTab() {
                             </div>
 
                             {editing && (
-                              <div className="pl-7 pt-2">
-                                <label className="text-[10px] text-muted-foreground flex items-center gap-1 mb-1">
-                                  <MessageSquare size={10} /> Comentário (ex: cliente cancelou, reunião remarcada)
-                                </label>
-                                <textarea
-                                  defaultValue={a.comentario ?? ""}
-                                  placeholder="Adicionar comentário..."
-                                  className="w-full text-xs rounded-lg border border-border bg-card px-3 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
-                                  rows={2}
-                                  onBlur={(ev) => updateAtividade(fase.id, a.id, { comentario: ev.target.value || undefined })}
-                                />
+                              <div className="pl-7 pt-2 space-y-2">
+                                <div>
+                                  <label className="text-[10px] text-muted-foreground flex items-center gap-1 mb-1">
+                                    <User size={10} /> Responsável
+                                  </label>
+                                  <select
+                                    defaultValue={a.responsavel ? `${a.responsavel.nome}|${a.responsavel.tipo}` : ""}
+                                    onChange={ev => updateAtividade(fase.id, a.id, { responsavel: parseResponsavel(ev.target.value) })}
+                                    className="w-full h-7 text-xs rounded-md border border-border bg-card px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                  >
+                                    <option value="">— Nenhum —</option>
+                                    <optgroup label="Cliente">
+                                      {USUARIOS_PLANO.filter(u => u.tipo === "cliente").map(u => (
+                                        <option key={u.nome} value={`${u.nome}|${u.tipo}`}>{u.nome}</option>
+                                      ))}
+                                    </optgroup>
+                                    <optgroup label="Backoffice">
+                                      {USUARIOS_PLANO.filter(u => u.tipo === "backoffice").map(u => (
+                                        <option key={u.nome} value={`${u.nome}|${u.tipo}`}>{u.nome}</option>
+                                      ))}
+                                    </optgroup>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="text-[10px] text-muted-foreground flex items-center gap-1 mb-1">
+                                    <MessageSquare size={10} /> Comentário
+                                  </label>
+                                  <textarea
+                                    defaultValue={a.comentario ?? ""}
+                                    placeholder="Adicionar comentário..."
+                                    className="w-full text-xs rounded-lg border border-border bg-card px-3 py-1.5 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50"
+                                    rows={2}
+                                    onBlur={(ev) => updateAtividade(fase.id, a.id, { comentario: ev.target.value || undefined })}
+                                  />
+                                </div>
+                                <div className="flex gap-2 pt-1">
+                                  <Button
+                                    size="sm"
+                                    className="h-7 text-xs"
+                                    onClick={() => setEditAtividade(null)}
+                                  >
+                                    <CheckCircle2 size={12} /> Confirmar
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs"
+                                    onClick={() => setEditAtividade(null)}
+                                  >
+                                    Fechar
+                                  </Button>
+                                </div>
                               </div>
                             )}
-                            {!editing && a.comentario && (
-                              <div className="pl-7 pt-1.5 flex items-start gap-1.5">
-                                <MessageSquare size={11} className="text-muted-foreground shrink-0 mt-0.5" />
-                                <p className="text-[11px] text-muted-foreground leading-relaxed">{a.comentario}</p>
+                            {!editing && (a.responsavel || a.comentario) && (
+                              <div className="pl-7 pt-1.5 flex flex-wrap items-start gap-2">
+                                {a.responsavel && (
+                                  <span className={cn(
+                                    "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                                    a.responsavel.tipo === "cliente"
+                                      ? "bg-orange-50 text-orange-700 border border-orange-200"
+                                      : "bg-secondary text-muted-foreground"
+                                  )}>
+                                    <User size={9} /> {a.responsavel.nome}
+                                    {a.responsavel.tipo === "cliente" && <span className="opacity-60">· Cliente</span>}
+                                  </span>
+                                )}
+                                {a.comentario && (
+                                  <div className="flex items-start gap-1.5">
+                                    <MessageSquare size={11} className="text-muted-foreground shrink-0 mt-0.5" />
+                                    <p className="text-[11px] text-muted-foreground leading-relaxed">{a.comentario}</p>
+                                  </div>
+                                )}
                               </div>
                             )}
 
@@ -2544,210 +3252,417 @@ function CronogramaTab() {
         onConfirm={() => excluindo && removeAtividade(excluindo.faseId, excluindo.atividadeId)}
       />
 
-      {/* Reuniões e visitas */}
+      {/* ── Dialogs de Reunião ───────────────────────────────────── */}
+
+      {/* Dialog: Nova / Editar Reunião */}
+      <Dialog open={reuniaoDialogOpen} onOpenChange={open => !open && setReuniaoDialogOpen(false)}>
+        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-sm">
+              {reuniaoDialogEditIdx !== null ? "Editar reunião" : "Nova reunião"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Título *</label>
+              <Input value={rdTitulo} onChange={e => setRdTitulo(e.target.value)} placeholder="Nome da reunião..." className="h-8 text-xs" autoFocus />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Data</label>
+                <Input type="date" value={rdData} onChange={e => setRdData(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Horário</label>
+                <Input type="time" value={rdHorario} onChange={e => setRdHorario(e.target.value)} className="h-8 text-xs" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Formato</label>
+              <div className="flex gap-2">
+                {(["online", "presencial", "visita"] as const).map(t => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setRdTipo(t)}
+                    className={cn(
+                      "flex-1 h-8 rounded-lg border text-xs font-medium transition-all",
+                      rdTipo === t
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border text-muted-foreground hover:border-primary/40"
+                    )}
+                  >
+                    {t === "online" ? "🌐 Online" : t === "presencial" ? "🏢 Presencial" : "📍 Visita"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Participantes</label>
+              {rdParticipantes.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {rdParticipantes.map((p, pi) => (
+                    <span key={pi} className="inline-flex items-center gap-1 text-[11px] bg-secondary rounded-full px-2.5 py-0.5">
+                      {p}
+                      <button
+                        type="button"
+                        onClick={() => setRdParticipantes(prev => prev.filter((_, j) => j !== pi))}
+                        className="text-muted-foreground hover:text-foreground ml-0.5 font-bold"
+                      >×</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Input
+                  value={rdParticipanteInput}
+                  onChange={e => setRdParticipanteInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addParticipante() } }}
+                  placeholder="Nome do participante... Enter para adicionar"
+                  className="h-8 text-xs flex-1"
+                />
+                <Button type="button" size="sm" variant="outline" className="h-8 px-3" disabled={!rdParticipanteInput.trim()} onClick={addParticipante}>
+                  <Plus size={12} />
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Vincular atividade do cronograma (opcional)</label>
+              <select
+                value={rdAtividade}
+                onChange={e => setRdAtividade(e.target.value)}
+                className="w-full h-8 text-xs rounded-md border border-border bg-card px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              >
+                <option value="">— Nenhuma —</option>
+                {fases.flatMap(fase => fase.atividades.map(a => (
+                  <option key={`${fase.id}::${a.id}`} value={`${fase.id}::${a.id}`}>
+                    {fase.nome} · {a.nome}
+                  </option>
+                )))}
+              </select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setReuniaoDialogOpen(false)}>Cancelar</Button>
+            <Button size="sm" disabled={!rdTitulo.trim()} onClick={saveReuniaoDialog}>
+              {reuniaoDialogEditIdx !== null ? "Salvar alterações" : <><Plus size={12} /> Criar reunião</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Remarcar */}
+      <Dialog open={remarcarIdx !== null} onOpenChange={open => !open && setRemarcarIdx(null)}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle className="text-sm">Remarcar reunião</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            {remarcarIdx !== null && reunioesState[remarcarIdx] && (
+              <div className="text-[11px] text-muted-foreground bg-secondary rounded-lg px-3 py-2">
+                Data atual: <span className="font-medium">{reunioesState[remarcarIdx].data || "—"}{reunioesState[remarcarIdx].horario ? ` às ${reunioesState[remarcarIdx].horario}` : ""}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Nova data</label>
+                <Input type="date" value={rmDataNova} onChange={e => setRmDataNova(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium">Novo horário</label>
+                <Input type="time" value={rmHorarioNovo} onChange={e => setRmHorarioNovo(e.target.value)} className="h-8 text-xs" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Motivo da remarcação *</label>
+              <textarea
+                value={rmMotivo}
+                onChange={e => setRmMotivo(e.target.value)}
+                placeholder="Descreva o motivo..."
+                className="w-full text-xs rounded-lg border border-border bg-card px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
+                rows={2}
+                autoFocus
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setRemarcarIdx(null)}>Cancelar</Button>
+            <Button size="sm" disabled={!rmMotivo.trim()} onClick={saveRemarcar}>
+              <Clock size={12} /> Confirmar remarcação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Cancelar */}
+      <Dialog open={cancelarIdx !== null} onOpenChange={open => !open && setCancelarIdx(null)}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle className="text-sm">Cancelar reunião</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Cancelado por</label>
+              <div className="flex gap-2">
+                {(["cliente", "gonext"] as const).map(resp => (
+                  <button
+                    key={resp}
+                    type="button"
+                    onClick={() => setClResponsavel(resp)}
+                    className={cn(
+                      "flex-1 h-9 rounded-lg border text-xs font-semibold transition-all",
+                      clResponsavel === resp
+                        ? "border-danger bg-danger-bg text-danger"
+                        : "border-border text-muted-foreground hover:border-danger/40"
+                    )}
+                  >
+                    {resp === "cliente" ? "Cliente" : "GoNext"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Justificativa *</label>
+              <textarea
+                value={clMotivo}
+                onChange={e => setClMotivo(e.target.value)}
+                placeholder="Descreva o motivo do cancelamento..."
+                className="w-full text-xs rounded-lg border border-border bg-card px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
+                rows={2}
+                autoFocus
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setCancelarIdx(null)}>Voltar</Button>
+            <Button size="sm" variant="destructive" disabled={!clMotivo.trim()} onClick={saveCancelar}>
+              <XCircle size={12} /> Confirmar cancelamento
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Reuniões e Visitas ──────────────────────────────────────── */}
       <Card className="overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
           <div>
             <p className="text-sm font-semibold">Reuniões e Visitas</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Vincule calendário, participantes e materiais das reuniões</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Registro de reuniões, histórico de remarcações e cancelamentos</p>
           </div>
-          <button
-            onClick={addReuniao}
-            className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline shrink-0"
-          >
+          <button onClick={addReuniao} className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline shrink-0">
             <Plus size={11} /> Nova reunião
           </button>
         </div>
-        <div className="divide-y divide-border">
-          {reunioesState.map((r, i) => {
-            const editing = editReuniao === i
-            return (
-              <div key={i} className="px-5 py-3 space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                    {r.tipo === "online" ? (
-                      <Video size={14} className="text-muted-foreground" />
-                    ) : (
-                      <MapPin size={14} className="text-muted-foreground" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    {editing ? (
-                      <Input
-                        defaultValue={r.titulo}
-                        className="h-7 text-xs"
-                        onBlur={(ev) => updateReuniao(i, { titulo: ev.target.value })}
-                      />
-                    ) : (
-                      <>
-                        <p className="text-xs font-semibold truncate">{r.titulo}</p>
-                        <p className="text-[11px] text-muted-foreground truncate">{r.participantes}</p>
-                      </>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {editing ? (
-                      <>
-                        <Input
-                          defaultValue={r.data}
-                          className="h-7 text-xs w-24"
-                          onBlur={(ev) => updateReuniao(i, { data: ev.target.value })}
-                        />
-                        <Select
-                          defaultValue={r.tipo}
-                          onValueChange={(v) => updateReuniao(i, { tipo: v as ReuniaoTipo })}
-                        >
-                          <SelectTrigger className="w-36" size="sm">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="online">Online</SelectItem>
-                            <SelectItem value="presencial">Presencial / Visita</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <Select
-                          defaultValue={r.status}
-                          onValueChange={(v) => updateReuniao(i, { status: v as Reuniao["status"] })}
-                        >
-                          <SelectTrigger className="w-32" size="sm">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="agendar">A agendar</SelectItem>
-                            <SelectItem value="realizada">Realizada</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <CalendarDays size={11} /> {r.data}
+
+        {reunioesState.length === 0 ? (
+          <div className="px-5 py-10 text-center">
+            <p className="text-xs text-muted-foreground">Nenhuma reunião cadastrada.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {reunioesState.map((r, i) => {
+              const isCancelada = r.status === "cancelada"
+              const isRealizada = r.status === "realizada"
+
+              // Atividade vinculada
+              let atividadeNome: string | undefined
+              if (r.atividadeVinculadaId) {
+                const [faseId, atividadeId] = r.atividadeVinculadaId.split("::")
+                const fase = fases.find(f => f.id === faseId)
+                const atv = fase?.atividades.find(a => a.id === atividadeId)
+                if (atv) atividadeNome = `${fase?.nome} · ${atv.nome}`
+              }
+
+              return (
+                <div key={i} className={cn("px-5 py-4 space-y-2.5", isCancelada && "opacity-60")}>
+                  {/* Header */}
+                  <div className="flex items-start gap-3">
+                    <div className={cn(
+                      "w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5",
+                      r.tipo === "online" ? "bg-blue-50" : r.tipo === "presencial" ? "bg-purple-50" : "bg-green-50"
+                    )}>
+                      {r.tipo === "online"
+                        ? <Video size={15} className="text-blue-600" />
+                        : r.tipo === "visita"
+                        ? <MapPin size={15} className="text-green-600" />
+                        : <Users size={15} className="text-purple-600" />}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                        <p className="text-xs font-semibold">{r.titulo}</p>
+                        {isCancelada ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-danger-bg text-danger border border-danger/20">
+                            <XCircle size={9} /> Cancelada · {r.cancelamento?.responsavel === "cliente" ? "Cliente" : "GoNext"}
+                          </span>
+                        ) : isRealizada ? (
+                          <Badge variant="green" className="text-[10px]">Realizada</Badge>
+                        ) : (
+                          <Badge variant="amber" className="text-[10px]">
+                            {r.remarcacoes.length > 0 ? "Remarcada" : "Agendada"}
+                          </Badge>
+                        )}
+                        <span className={cn(
+                          "text-[10px] font-medium px-1.5 py-0.5 rounded-md",
+                          r.tipo === "online" ? "bg-blue-50 text-blue-700" : r.tipo === "presencial" ? "bg-purple-50 text-purple-700" : "bg-green-50 text-green-700"
+                        )}>
+                          {r.tipo === "online" ? "Online" : r.tipo === "presencial" ? "Presencial" : "Visita"}
                         </span>
-                        <Badge variant={r.status === "realizada" ? "green" : "amber"} className="text-[10px]">
-                          {r.status === "realizada" ? "Realizada" : "A agendar"}
-                        </Badge>
-                      </>
-                    )}
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          onClick={() => setEditReuniao(editing ? null : i)}
-                          className={`p-1 rounded ${editing ? "bg-[#EEEDFE] text-[#534AB7]" : "text-neutral-400 hover:bg-[#EEEDFE] hover:text-[#534AB7]"}`}
-                        >
-                          <Pencil size={12} />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>{editing ? "Concluir edição" : "Editar reunião"}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          onClick={() => removeReuniao(i)}
-                          className="p-1 rounded text-neutral-400 hover:bg-danger-bg hover:text-danger"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>Excluir reunião</TooltipContent>
-                    </Tooltip>
-                  </div>
-                </div>
-
-                {editing && (
-                  <div className="pl-11 space-y-1">
-                    <label className="text-[10px] text-muted-foreground flex items-center gap-1"><Users size={10} /> Participantes (separados por vírgula)</label>
-                    <Input
-                      defaultValue={r.participantes}
-                      className="h-7 text-xs"
-                      onBlur={(ev) => updateReuniao(i, { participantes: ev.target.value })}
-                    />
-                  </div>
-                )}
-
-                {/* Vincular calendário e notificar participantes — reuniões/visitas a agendar */}
-                {!editing && r.status === "agendar" && (
-                  <div className="pl-11 flex flex-wrap items-center gap-2">
-                    <a
-                      href={googleCalendarUrl(r)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-[10px] font-semibold border border-border rounded-md px-2 py-1 hover:bg-accent/30 transition-colors"
-                    >
-                      <CalendarDays size={11} /> Google Calendar
-                    </a>
-                    <a
-                      href={outlookCalendarUrl(r)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-[10px] font-semibold border border-border rounded-md px-2 py-1 hover:bg-accent/30 transition-colors"
-                    >
-                      <CalendarDays size={11} /> Outlook
-                    </a>
-
-                    {r.calendario && (
-                      <Badge variant="blue" className="text-[10px]">
-                        <Link2 size={10} /> Vinculado ao {r.calendario === "google" ? "Google Calendar" : "Outlook"}
-                      </Badge>
-                    )}
-                    {!r.calendario && (
-                      <button
-                        onClick={() => updateReuniao(i, { calendario: "google" })}
-                        className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline"
-                      >
-                        <Link2 size={11} /> Marcar como vinculado
-                      </button>
-                    )}
-
-                    {r.calendario && (
-                      r.notificado ? (
-                        <Badge variant="green" className="text-[10px]">
-                          <Bell size={10} /> Participantes notificados
-                        </Badge>
-                      ) : (
-                        <button
-                          onClick={() => updateReuniao(i, { notificado: true })}
-                          className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline"
-                        >
-                          <Bell size={11} /> Confirmar e notificar participantes
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
-
-                {/* Documento / transcrição / gravação — reuniões realizadas */}
-                {r.status === "realizada" && (
-                  <div className="pl-11">
-                    {editing ? (
-                      <div className="space-y-1">
-                        <label className="text-[10px] text-muted-foreground flex items-center gap-1"><Paperclip size={10} /> Link da gravação, transcrição ou ata</label>
-                        <Input
-                          defaultValue={r.documento ?? ""}
-                          placeholder="https://..."
-                          className="h-7 text-xs"
-                          onBlur={(ev) => updateReuniao(i, { documento: ev.target.value || undefined })}
-                        />
                       </div>
-                    ) : r.documento ? (
-                      <a
-                        href={r.documento}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 text-[11px] text-[#534AB7] hover:underline w-fit"
-                      >
-                        <Paperclip size={11} /> Ver gravação / transcrição / ata
-                      </a>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                        <Paperclip size={11} /> Nenhum material vinculado
-                      </span>
-                    )}
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <CalendarDays size={10} />
+                        {r.data ? `${r.data}${r.horario ? ` às ${r.horario}` : ""}` : "Data não definida"}
+                      </p>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {!isCancelada && !isRealizada && (
+                        <>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button onClick={() => openRemarcar(i)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-amber-50 hover:text-amber-700 transition-colors">
+                                <Clock size={13} />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Remarcar</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                onClick={() => { setCancelarIdx(i); setClMotivo(""); setClResponsavel("cliente") }}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:bg-danger-bg hover:text-danger transition-colors"
+                              >
+                                <XCircle size={13} />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Cancelar reunião</TooltipContent>
+                          </Tooltip>
+                        </>
+                      )}
+                      {isRealizada && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={() => { updateReuniao(i, { documento: prompt("Link da gravação / transcrição / ata:") ?? undefined }) }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary transition-colors"
+                            >
+                              <Paperclip size={13} />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Adicionar material</TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button onClick={() => openEditReuniaoDialog(i)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-[#EEEDFE] hover:text-[#534AB7] transition-colors">
+                            <Pencil size={13} />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Editar</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button onClick={() => removeReuniao(i)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-danger-bg hover:text-danger transition-colors">
+                            <Trash2 size={13} />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Excluir</TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
+
+                  {/* Participantes */}
+                  {r.participantes.length > 0 && (
+                    <div className="pl-12 flex flex-wrap gap-1.5">
+                      {r.participantes.map((p, pi) => (
+                        <span key={pi} className="inline-flex items-center gap-1 text-[10px] bg-secondary rounded-full px-2.5 py-0.5 text-muted-foreground">
+                          <UserCircle size={9} /> {p}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Atividade vinculada */}
+                  {atividadeNome && (
+                    <div className="pl-12">
+                      <span className="inline-flex items-center gap-1 text-[10px] text-primary rounded-full px-2.5 py-0.5 border border-primary/20 bg-primary/5">
+                        <Link2 size={9} /> {atividadeNome}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Cancelamento */}
+                  {r.cancelamento && (
+                    <div className="pl-12 rounded-lg bg-danger-bg border border-danger/20 px-3 py-2 text-[11px] text-danger space-y-0.5">
+                      <p className="font-semibold">
+                        Cancelado por {r.cancelamento.responsavel === "cliente" ? "Cliente" : "GoNext"} · {r.cancelamento.registradoEm}
+                      </p>
+                      <p className="text-danger/80">{r.cancelamento.motivo}</p>
+                    </div>
+                  )}
+
+                  {/* Histórico de remarcações */}
+                  {r.remarcacoes.length > 0 && (
+                    <div className="pl-12 space-y-1.5">
+                      {r.remarcacoes.map((rm, ri) => (
+                        <div key={ri} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
+                          <div className="flex items-center gap-1 font-semibold mb-0.5">
+                            <Clock size={9} /> Remarcado em {rm.registradoEm}
+                          </div>
+                          <p>
+                            {rm.dataAnterior || "—"}{rm.horarioAnterior ? ` ${rm.horarioAnterior}` : ""}
+                            {" → "}
+                            {rm.dataNova || "—"}{rm.horarioNovo ? ` ${rm.horarioNovo}` : ""}
+                          </p>
+                          {rm.motivo && <p className="mt-0.5 italic">&ldquo;{rm.motivo}&rdquo;</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Material — realizada */}
+                  {isRealizada && (
+                    <div className="pl-12">
+                      {r.documento ? (
+                        <a href={r.documento} target="_blank" rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 text-[11px] text-[#534AB7] hover:underline w-fit">
+                          <Paperclip size={11} /> Ver gravação / transcrição / ata
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                          <Paperclip size={11} /> Nenhum material vinculado
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Calendário — agendada */}
+                  {!isRealizada && !isCancelada && (
+                    <div className="pl-12 flex flex-wrap items-center gap-2">
+                      <a href={googleCalendarUrl(r)} target="_blank" rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-[10px] font-semibold border border-border rounded-md px-2 py-1 hover:bg-accent/30 transition-colors">
+                        <CalendarDays size={11} /> Google Calendar
+                      </a>
+                      <a href={outlookCalendarUrl(r)} target="_blank" rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-[10px] font-semibold border border-border rounded-md px-2 py-1 hover:bg-accent/30 transition-colors">
+                        <CalendarDays size={11} /> Outlook
+                      </a>
+                      {r.notificado ? (
+                        <Badge variant="green" className="text-[10px]"><Bell size={10} /> Participantes notificados</Badge>
+                      ) : r.participantes.length > 0 ? (
+                        <button onClick={() => updateReuniao(i, { notificado: true })}
+                          className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline">
+                          <Bell size={11} /> Notificar participantes
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </Card>
     </div>
   )
@@ -3000,7 +3915,7 @@ function ProjetoDocumentosTab() {
                                     <div key={i} className="flex items-center justify-between">
                                       <div className="flex items-center gap-2.5">
                                         <div className="w-7 h-7 rounded-full bg-secondary flex items-center justify-center shrink-0">
-                                          <span className="text-[9px] font-bold text-secondary-foreground">{initials(a.nome)}</span>
+                                          <span className="text-[10px] font-bold text-secondary-foreground">{initials(a.nome)}</span>
                                         </div>
                                         <div>
                                           <p className="text-[11px] font-semibold">{a.nome}</p>
@@ -3059,6 +3974,2387 @@ function ProjetoDocumentosTab() {
   )
 }
 
+// ── Plano Kanban ─────────────────────────────────────────────────
+type KanbanComentario = { id: string; autor: string; texto: string; data: string }
+type KanbanSubtarefa  = { id: string; nome: string; concluida: boolean }
+type KanbanDocAnexo   = { id: string; nome: string; data: string }
+
+type DataAlteracao = { dataAnterior: string; dataNova: string; motivo: string; data: string }
+type EstadoCard = "andamento" | "concluido" | "cancelado" | "remarcado"
+
+type KanbanCard = {
+  id: string
+  titulo: string
+  fase: string
+  faseNum: number
+  tipo: "assinatura" | "ata" | "documento" | "atividade"
+  status: string
+  estado?: EstadoCard
+  descricao?: string
+  assinantes?: Assinante[]
+  dataEntrega?: string
+  comentarios: KanbanComentario[]
+  subtarefas: KanbanSubtarefa[]
+  documentos: KanbanDocAnexo[]
+  responsaveis: { nome: string; tipo: "cliente" | "backoffice" }[]
+  /** @deprecated usar responsaveis[] */
+  responsavel?: { nome: string; tipo: "cliente" | "backoffice" }
+  dataAlteracoes: DataAlteracao[]
+  adendos?: Adendo[]  // para cards de cronograma: populado a partir de cronogramaFases
+}
+
+type KanbanCol = { id: string; label: string; cor: string; bg: string; headerBg: string }
+
+const KANBAN_COLS_INITIAL: KanbanCol[] = [
+  { id: "backoffice",             label: "Backoffice",                cor: "#7C3AED", bg: "#FAF5FF", headerBg: "#EDE9FE" },
+  { id: "diagnostico",           label: "Diagnóstico",               cor: "#003D66", bg: "#F0F7FF", headerBg: "#DBEAFE" },
+  { id: "instrumentos",          label: "Instrumentos de Governança", cor: "#534AB7", bg: "#F8F7FF", headerBg: "#EEEDFE" },
+  { id: "assessment_pdi",        label: "Assessment e PDI",          cor: "#0F6E56", bg: "#F0FDF9", headerBg: "#DCFCE7" },
+]
+
+const USUARIOS_PLANO = [
+  { nome: "Carlos Plantar",    tipo: "cliente"    as const },
+  { nome: "Ana Plantar",       tipo: "cliente"    as const },
+  { nome: "Roberto Plantar",   tipo: "cliente"    as const },
+  { nome: "Ricardo Oliveira",  tipo: "backoffice" as const },
+  { nome: "Fernanda Santos",   tipo: "backoffice" as const },
+  { nome: "Bruno Lima",        tipo: "backoffice" as const },
+]
+
+function parseResponsavel(val: string): { nome: string; tipo: "cliente" | "backoffice" } | undefined {
+  if (!val) return undefined
+  const [nome, tipo] = val.split("|")
+  return { nome, tipo: tipo as "cliente" | "backoffice" }
+}
+
+// ── Kanban Context (compartilhado com Gantt e Cronograma) ─────────
+type KanbanCtx = {
+  cards: KanbanCard[]
+  setCards: React.Dispatch<React.SetStateAction<KanbanCard[]>>
+  cols: KanbanCol[]
+  setCols: React.Dispatch<React.SetStateAction<KanbanCol[]>>
+  cronogramaFases: Fase[]
+  setCronogramaFases: React.Dispatch<React.SetStateAction<Fase[]>>
+}
+const KanbanContext = createContext<KanbanCtx | null>(null)
+const useKanban = () => useContext(KanbanContext)!
+
+const FASE_CORES: Record<number, string> = {
+  1: "#003D66",
+  2: "#534AB7",
+  3: "#0F6E56",
+  4: "#B45309",
+  5: "#6B21A8",
+}
+
+const TIPO_LABEL: Record<string, string> = {
+  assinatura: "Assinatura",
+  ata:        "Ata",
+  documento:  "Documento",
+  atividade:  "Atividade",
+}
+
+function entregaToKanbanStatus(s: EntregaStatus): string {
+  if (s === "concluido")              return "assessment_pdi"
+  if (s === "aguardando_assinatura")  return "instrumentos"
+  if (s === "em_andamento")           return "diagnostico"
+  return "backoffice"
+}
+
+function buildKanbanCards(): KanbanCard[] {
+  return fasesDocumentos.flatMap(fase =>
+    fase.entregas.map(e => ({
+      id: e.id,
+      titulo: e.nome,
+      fase: fase.nome,
+      faseNum: fase.numero,
+      tipo: e.tipo,
+      status: entregaToKanbanStatus(e.status),
+      descricao: e.descricao,
+      assinantes: e.assinantes,
+      dataEntrega: e.dataEntrega,
+      comentarios: [],
+      subtarefas: [],
+      documentos: [],
+      responsaveis: [],
+      dataAlteracoes: [],
+    }))
+  )
+}
+
+function KanbanPlano() {
+  const { toast } = useToast()
+  const { cards, setCards, cols, setCols, cronogramaFases, setCronogramaFases } = useKanban()
+
+  const [selectedId, setSelectedId]               = useState<string | null>(null)
+  const [panelTab, setPanelTab]                   = useState<"detalhes" | "documentos" | "comentarios" | "subtarefas">("documentos")
+  const [filterFase, setFilterFase]               = useState<number | null>(null)
+  const [novoComentario, setNovoComentario]       = useState("")
+  const [novaSubtarefa, setNovaSubtarefa]         = useState("")
+
+  // ── Novo card ────────────────────────────────────────────────────
+  const [newCardColId, setNewCardColId]           = useState<string | null>(null)
+  const [newCardTitulo, setNewCardTitulo]         = useState("")
+  const [newCardFase, setNewCardFase]             = useState(fasesDocumentos[0]?.numero ?? 1)
+  const [newCardTipo, setNewCardTipo]             = useState<KanbanCard["tipo"]>("atividade")
+  const [newCardData, setNewCardData]             = useState("")
+  const [newCardResponsaveis, setNewCardResponsaveis] = useState<{ nome: string; tipo: "cliente" | "backoffice" }[]>([])
+  const [newCardRespInput, setNewCardRespInput]   = useState("")
+
+  // ── Editar card ──────────────────────────────────────────────────
+  const [editCardId, setEditCardId]               = useState<string | null>(null)
+  const [editCardTitulo, setEditCardTitulo]       = useState("")
+  const [editCardData, setEditCardData]           = useState("")
+  const [editCardResponsaveis, setEditCardResponsaveis] = useState<{ nome: string; tipo: "cliente" | "backoffice" }[]>([])
+  const [editCardRespInput, setEditCardRespInput] = useState("")
+  const [editCardDataAnterior, setEditCardDataAnterior] = useState("")
+  const [editCardMotivo, setEditCardMotivo]       = useState("")
+  const [editCardEstado, setEditCardEstado]       = useState<EstadoCard | "">("")
+
+  // ── Painel lateral: add rápido de responsável ────────────────────
+  const [panelRespInput, setPanelRespInput]       = useState("")
+
+  // ── Novo status ──────────────────────────────────────────────────
+  const [newStatusOpen, setNewStatusOpen]         = useState(false)
+  const [newStatusLabel, setNewStatusLabel]       = useState("")
+  const [newStatusColor, setNewStatusColor]       = useState("#8B5CF6")
+
+  const [dragCardId,  setDragCardId]  = useState<string | null>(null)
+  const [dragOverCol, setDragOverCol] = useState<string | null>(null)
+
+  // Cards derivados do Cronograma (prefixo "crono::")
+  const cronoCards: KanbanCard[] = cronogramaFases.flatMap((fase, idx) =>
+    fase.atividades.map(a => ({
+      id: `crono::${fase.id}::${a.id}`,
+      titulo: a.nome,
+      fase: fase.nome,
+      faseNum: idx + 1,
+      tipo: "atividade" as const,
+      status: a.concluida ? "concluido" : "pendente",
+      dataEntrega: a.fim || undefined,
+      comentarios: [],
+      subtarefas: [],
+      documentos: [],
+      responsaveis: a.responsavel ? [a.responsavel] : [],
+      dataAlteracoes: [],
+      adendos: a.adendos,
+    }))
+  )
+
+  const allCards = [...cards, ...cronoCards]
+
+  const selected = selectedId ? allCards.find(c => c.id === selectedId) ?? null : null
+
+  const isCronoCard = (id: string) => id.startsWith("crono::")
+
+  const updateCard = (id: string, patch: Partial<KanbanCard>) => {
+    if (isCronoCard(id)) return // crono cards são read-only nos campos (status via moveCard)
+    setCards(prev => prev.map(c => c.id === id ? { ...c, ...patch } : c))
+  }
+
+  const updateCronoCardExtra = (id: string, patch: Partial<KanbanCard>) => {
+    // Para comentários, subtarefas e documentos de cards de cronograma
+    // guardamos em cards (com o mesmo id) para não poluir cronogramaFases
+    setCards(prev => {
+      const exists = prev.find(c => c.id === id)
+      if (exists) return prev.map(c => c.id === id ? { ...c, ...patch } : c)
+      // Cria uma entrada "extra" apenas com os dados mutáveis do painel
+      const base = cronoCards.find(c => c.id === id)
+      if (!base) return prev
+      return [...prev, { ...base, ...patch }]
+    })
+  }
+
+  const moveCard = (id: string, newStatus: string) => {
+    if (isCronoCard(id)) {
+      // Sincroniza de volta para cronogramaFases
+      const [, faseId, atividadeId] = id.split("::")
+      setCronogramaFases(prev => prev.map(f => f.id !== faseId ? f : {
+        ...f,
+        atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, concluida: newStatus === "concluido" }),
+      }))
+    } else {
+      setCards(prev => prev.map(c => c.id === id ? { ...c, status: newStatus } : c))
+    }
+    const col = cols.find(c => c.id === newStatus)
+    toast({ title: "Status atualizado", description: `Movido para "${col?.label}"` })
+  }
+
+  const handleDragStart = (e: React.DragEvent, cardId: string) => {
+    setDragCardId(cardId)
+    e.dataTransfer.effectAllowed = "move"
+    // Pequeno delay para o ghost ficar bom
+    setTimeout(() => setDragCardId(cardId), 0)
+  }
+
+  const handleDragOver = (e: React.DragEvent, colId: string) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+    setDragOverCol(colId)
+  }
+
+  const handleDrop = (e: React.DragEvent, colId: string) => {
+    e.preventDefault()
+    if (dragCardId && dragCardId !== colId) {
+      const card = cards.find(c => c.id === dragCardId)
+      if (card && card.status !== colId) {
+        moveCard(dragCardId, colId)
+      }
+    }
+    setDragCardId(null)
+    setDragOverCol(null)
+  }
+
+  const handleDragEnd = () => {
+    setDragCardId(null)
+    setDragOverCol(null)
+  }
+
+  const addCard = () => {
+    if (!newCardColId || !newCardTitulo.trim()) return
+    const fase = fasesDocumentos.find(f => f.numero === newCardFase)
+    const newCard: KanbanCard = {
+      id: `card-${Date.now()}`,
+      titulo: newCardTitulo.trim(),
+      fase: fase?.nome ?? "",
+      faseNum: newCardFase,
+      tipo: newCardTipo,
+      status: newCardColId,
+      dataEntrega: newCardData || undefined,
+      comentarios: [],
+      subtarefas: [],
+      documentos: [],
+      responsaveis: [...newCardResponsaveis],
+      dataAlteracoes: [],
+    }
+    setCards(prev => [...prev, newCard])
+    setNewCardColId(null)
+    setNewCardTitulo("")
+    setNewCardData("")
+    setNewCardResponsaveis([])
+    setNewCardRespInput("")
+    toast({ title: "Tarefa criada" })
+  }
+
+  const openEditCard = (card: KanbanCard) => {
+    setEditCardId(card.id)
+    setEditCardTitulo(card.titulo)
+    setEditCardData(card.dataEntrega ?? "")
+    setEditCardDataAnterior(card.dataEntrega ?? "")
+    setEditCardResponsaveis(card.responsaveis ? [...card.responsaveis] : card.responsavel ? [card.responsavel] : [])
+    setEditCardRespInput("")
+    setEditCardMotivo("")
+    setEditCardEstado(card.estado ?? "")
+  }
+
+  const saveEditCard = () => {
+    if (!editCardId) return
+    const card = allCards.find(c => c.id === editCardId)
+    if (!card) return
+    const dateChanged = editCardData !== editCardDataAnterior
+    const today = new Date().toLocaleDateString("pt-BR")
+
+    if (isCronoCard(editCardId)) {
+      const [, faseId, atividadeId] = editCardId.split("::")
+      setCronogramaFases(prev => prev.map(f => f.id !== faseId ? f : ({
+        ...f,
+        atividades: f.atividades.map(a => {
+          if (a.id !== atividadeId) return a
+          const patch: Partial<Atividade> = {
+            nome: editCardTitulo.trim() || a.nome,
+            responsavel: editCardResponsaveis[0] ?? undefined,
+          }
+          if (dateChanged && editCardData) {
+            patch.fim = editCardData
+            if (editCardDataAnterior) {
+              patch.adendos = [...a.adendos, {
+                inicio: a.inicio,
+                fim: editCardDataAnterior,
+                motivo: editCardMotivo || "Remarcado",
+                data: today,
+              }]
+            }
+          }
+          return { ...a, ...patch }
+        }),
+      })))
+    } else {
+      const patch: Partial<KanbanCard> = {
+        titulo: editCardTitulo.trim() || card.titulo,
+        responsaveis: editCardResponsaveis,
+        dataEntrega: editCardData || undefined,
+        estado: editCardEstado || undefined,
+      }
+      if (dateChanged && editCardDataAnterior) {
+        patch.dataAlteracoes = [...(card.dataAlteracoes ?? []), {
+          dataAnterior: editCardDataAnterior,
+          dataNova: editCardData,
+          motivo: editCardMotivo || "Remarcado",
+          data: today,
+        }]
+      }
+      updateCard(editCardId, patch)
+    }
+
+    setEditCardId(null)
+    setSelectedId(null)
+    toast({ title: "Tarefa atualizada", variant: "info" })
+  }
+
+  const addStatus = () => {
+    if (!newStatusLabel.trim()) return
+    const id = newStatusLabel.toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "")
+    const lightBg = newStatusColor + "18"
+    const lighterBg = newStatusColor + "10"
+    setCols(prev => [...prev, { id, label: newStatusLabel.trim(), cor: newStatusColor, bg: lighterBg, headerBg: lightBg }])
+    setNewStatusOpen(false)
+    setNewStatusLabel("")
+  }
+
+  const visibleCards = filterFase ? allCards.filter(c => c.faseNum === filterFase) : allCards
+
+  // Helpers para persistir comentários/subtarefas/docs em cards de cronograma
+  const updateAnyCard = (id: string, patch: Partial<KanbanCard>) =>
+    isCronoCard(id) ? updateCronoCardExtra(id, patch) : updateCard(id, patch)
+
+  // Versão enriquecida do selected (mescla base crono + extras guardados em cards)
+  const selectedEnriched = (() => {
+    if (!selected) return null
+    if (!isCronoCard(selected.id)) return selected
+    const extra = cards.find(c => c.id === selected.id)
+    // Para crono cards: busca responsavel e adendos diretamente de cronogramaFases
+    const [, faseId, atividadeId] = selected.id.split("::")
+    const atividade = cronogramaFases.find(f => f.id === faseId)?.atividades.find(a => a.id === atividadeId)
+    const base = {
+      ...selected,
+      responsavel: atividade?.responsavel,
+      adendos: atividade?.adendos ?? [],
+    }
+    return extra ? { ...base, comentarios: extra.comentarios, subtarefas: extra.subtarefas, documentos: extra.documentos, estado: extra.estado } : base
+  })()
+
+  const nextStatus  = (s: string) => { const idx = cols.findIndex(c => c.id === s); return cols[idx + 1]?.id ?? null }
+
+  const tipoIcon = (tipo: string) => {
+    if (tipo === "assinatura") return <PenLine size={11} className="text-[#534AB7]" />
+    if (tipo === "ata")        return <ScrollText size={11} className="text-[#003D66]" />
+    return <FileText size={11} className="text-muted-foreground" />
+  }
+
+  const STATUS_COLORS = ["#9CA3AF","#534AB7","#D97706","#3B7A14","#DC2626","#0891B2","#7C3AED","#B45309"]
+
+  return (
+    <>
+    {/* ── Dialog: Nova tarefa ────────────────────────────────────── */}
+    <Dialog open={!!newCardColId} onOpenChange={open => !open && setNewCardColId(null)}>
+      <DialogContent className="sm:max-w-[400px]">
+        <DialogHeader>
+          <DialogTitle className="text-sm">Nova tarefa</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 py-1">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Título *</label>
+            <Input
+              value={newCardTitulo}
+              onChange={e => setNewCardTitulo(e.target.value)}
+              placeholder="Nome da tarefa..."
+              className="h-8 text-xs"
+              onKeyDown={e => e.key === "Enter" && addCard()}
+              autoFocus
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Fase</label>
+              <select
+                value={newCardFase}
+                onChange={e => setNewCardFase(Number(e.target.value))}
+                className="w-full h-8 text-xs rounded-md border border-border bg-card px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              >
+                {fasesDocumentos.map(f => (
+                  <option key={f.numero} value={f.numero}>F{f.numero} · {f.nome}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium">Tipo</label>
+              <select
+                value={newCardTipo}
+                onChange={e => setNewCardTipo(e.target.value as KanbanCard["tipo"])}
+                className="w-full h-8 text-xs rounded-md border border-border bg-card px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              >
+                <option value="atividade">Atividade</option>
+                <option value="documento">Documento</option>
+                <option value="assinatura">Assinatura</option>
+                <option value="ata">Ata</option>
+              </select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Prazo (opcional)</label>
+            <Input
+              type="date"
+              value={newCardData}
+              onChange={e => setNewCardData(e.target.value)}
+              className="h-8 text-xs"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Responsáveis (opcional)</label>
+            {newCardResponsaveis.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-1.5">
+                {newCardResponsaveis.map((resp, ri) => (
+                  <span key={ri} className={cn(
+                    "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                    resp.tipo === "cliente" ? "bg-orange-50 text-orange-700 border border-orange-200" : "bg-secondary text-muted-foreground"
+                  )}>
+                    <User size={9} /> {resp.nome}
+                    <button type="button" onClick={() => setNewCardResponsaveis(prev => prev.filter((_, j) => j !== ri))} className="ml-0.5 font-bold hover:text-foreground">×</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <select
+                value={newCardRespInput}
+                onChange={e => setNewCardRespInput(e.target.value)}
+                className="flex-1 h-8 text-xs rounded-md border border-border bg-card px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              >
+                <option value="">— Adicionar responsável —</option>
+                <optgroup label="Cliente">
+                  {USUARIOS_PLANO.filter(u => u.tipo === "cliente" && !newCardResponsaveis.find(r => r.nome === u.nome)).map(u => (
+                    <option key={u.nome} value={`${u.nome}|${u.tipo}`}>{u.nome}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Backoffice">
+                  {USUARIOS_PLANO.filter(u => u.tipo === "backoffice" && !newCardResponsaveis.find(r => r.nome === u.nome)).map(u => (
+                    <option key={u.nome} value={`${u.nome}|${u.tipo}`}>{u.nome}</option>
+                  ))}
+                </optgroup>
+              </select>
+              <Button type="button" size="sm" variant="outline" className="h-8 px-3" disabled={!newCardRespInput}
+                onClick={() => { const r = parseResponsavel(newCardRespInput); if (r) { setNewCardResponsaveis(prev => [...prev, r]); setNewCardRespInput("") } }}>
+                <Plus size={12} />
+              </Button>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={() => setNewCardColId(null)}>Cancelar</Button>
+          <Button size="sm" disabled={!newCardTitulo.trim()} onClick={addCard}>
+            <Plus size={12} /> Criar tarefa
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    {/* ── Modal unificado: visualizar + editar tarefa ──────────────── */}
+    {(() => {
+      const dateChanged = editCardData !== editCardDataAnterior
+      const closeModal = () => { setSelectedId(null); setEditCardId(null) }
+      if (!selectedEnriched) return null
+      return (
+        <Dialog open={!!selectedId} onOpenChange={open => !open && closeModal()}>
+          <DialogContent className="sm:max-w-[900px] p-0 gap-0 overflow-hidden flex flex-col max-h-[88vh]">
+
+            {/* ── Header: título editável ────────────────────────── */}
+            <div className="flex items-center gap-3 px-6 py-4 border-b border-border shrink-0">
+              <input
+                value={editCardTitulo}
+                onChange={e => setEditCardTitulo(e.target.value)}
+                className="flex-1 text-base font-semibold bg-transparent border-0 outline-none focus:ring-0 placeholder:text-muted-foreground/50 min-w-0"
+                placeholder="Título da tarefa"
+              />
+              <button onClick={closeModal} className="text-muted-foreground hover:text-foreground transition-colors shrink-0">
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* ── Body: coluna esquerda (campos) + direita (tabs) ── */}
+            <div className="flex flex-1 min-h-0">
+
+              {/* Esquerda: campos editáveis */}
+              <div className="w-[280px] border-r border-border shrink-0 overflow-y-auto">
+                <div className="p-5 space-y-5">
+
+                  {/* Fase + Tipo */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-12 shrink-0">Fase</span>
+                      <span
+                        className="inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: `${FASE_CORES[selectedEnriched.faseNum]}15`, color: FASE_CORES[selectedEnriched.faseNum] }}
+                      >
+                        {selectedEnriched.faseNum}. {selectedEnriched.fase}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-12 shrink-0">Tipo</span>
+                      <div className="flex items-center gap-1">
+                        {tipoIcon(selectedEnriched.tipo)}
+                        <span className="text-[11px]">{TIPO_LABEL[selectedEnriched.tipo]}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Coluna (mover card — efeito imediato) */}
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Coluna</span>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {cols.map(col => {
+                        const isActive = selectedEnriched.status === col.id
+                        return (
+                          <button
+                            key={col.id}
+                            onClick={() => moveCard(selectedEnriched.id, col.id)}
+                            className={cn(
+                              "px-2.5 h-6 rounded-full text-[10px] font-semibold transition-all border",
+                              isActive ? "text-white border-transparent" : "bg-card border-border hover:border-current"
+                            )}
+                            style={isActive ? { background: col.cor } : { color: col.cor }}
+                          >
+                            {col.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Prazo */}
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Prazo</label>
+                    <Input
+                      type="date"
+                      value={editCardData}
+                      onChange={e => setEditCardData(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    {dateChanged && (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 space-y-1.5 mt-1">
+                        <div className="flex items-center gap-1.5 text-[10px] text-amber-700 font-semibold">
+                          <Clock size={10} /> Data alterada — informe o motivo
+                        </div>
+                        <textarea
+                          value={editCardMotivo}
+                          onChange={e => setEditCardMotivo(e.target.value)}
+                          placeholder="Motivo da remarcação..."
+                          className="w-full text-xs rounded-md border border-amber-300 bg-white px-2.5 py-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-amber-400/50"
+                          rows={2}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Status da atividade */}
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Status</span>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {(["andamento", "concluido", "cancelado", "remarcado"] as const).map(est => {
+                        const colors: Record<EstadoCard, string> = {
+                          andamento: "border-blue-400 bg-blue-50 text-blue-700",
+                          concluido: "border-green-500 bg-green-50 text-green-700",
+                          cancelado: "border-red-400 bg-red-50 text-red-700",
+                          remarcado: "border-amber-400 bg-amber-50 text-amber-700",
+                        }
+                        const labels: Record<EstadoCard, string> = {
+                          andamento: "Em andamento", concluido: "Concluído", cancelado: "Cancelado", remarcado: "Remarcado",
+                        }
+                        const isActive = editCardEstado === est
+                        return (
+                          <button
+                            key={est}
+                            type="button"
+                            onClick={() => setEditCardEstado(isActive ? "" : est)}
+                            className={cn(
+                              "text-[10px] font-semibold px-2.5 py-1 rounded-full border transition-all",
+                              isActive ? colors[est] : "border-border text-muted-foreground hover:border-primary/40"
+                            )}
+                          >
+                            {labels[est]}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Responsáveis */}
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Responsáveis</span>
+                    {editCardResponsaveis.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {editCardResponsaveis.map((resp, ri) => (
+                          <span key={ri} className={cn(
+                            "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                            resp.tipo === "cliente" ? "bg-orange-50 text-orange-700 border border-orange-200" : "bg-secondary text-muted-foreground"
+                          )}>
+                            <User size={9} /> {resp.nome}
+                            {resp.tipo === "cliente" && <span className="text-[10px] opacity-60">· Cliente</span>}
+                            <button type="button" onClick={() => setEditCardResponsaveis(prev => prev.filter((_, j) => j !== ri))} className="ml-0.5 opacity-50 hover:opacity-100">×</button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex gap-1.5 mt-1">
+                      <select
+                        value={editCardRespInput}
+                        onChange={e => setEditCardRespInput(e.target.value)}
+                        className="flex-1 h-8 text-xs rounded-md border border-border bg-card px-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      >
+                        <option value="">— Adicionar —</option>
+                        <optgroup label="Cliente">
+                          {USUARIOS_PLANO.filter(u => u.tipo === "cliente" && !editCardResponsaveis.find(r => r.nome === u.nome)).map(u => (
+                            <option key={u.nome} value={`${u.nome}|${u.tipo}`}>{u.nome}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Backoffice">
+                          {USUARIOS_PLANO.filter(u => u.tipo === "backoffice" && !editCardResponsaveis.find(r => r.nome === u.nome)).map(u => (
+                            <option key={u.nome} value={`${u.nome}|${u.tipo}`}>{u.nome}</option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      <Button type="button" size="sm" variant="outline" className="h-8 px-2.5 shrink-0" disabled={!editCardRespInput}
+                        onClick={() => { const r = parseResponsavel(editCardRespInput); if (r) { setEditCardResponsaveis(prev => [...prev, r]); setEditCardRespInput("") } }}>
+                        <Plus size={12} />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Histórico de remarcações */}
+                  {((selectedEnriched.adendos && selectedEnriched.adendos.length > 0) ||
+                    (selectedEnriched.dataAlteracoes && selectedEnriched.dataAlteracoes.length > 0)) && (
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Histórico de Remarcações</span>
+                      <div className="space-y-1.5 mt-1">
+                        {(selectedEnriched.adendos ?? []).map((ad, i) => (
+                          <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
+                            <div className="flex items-center gap-1 font-semibold mb-0.5"><Clock size={9} /> Remarcado em {ad.data}</div>
+                            <p>{ad.inicio || "—"} – {ad.fim || "—"}</p>
+                            {ad.motivo && <p className="mt-0.5 italic">&ldquo;{ad.motivo}&rdquo;</p>}
+                          </div>
+                        ))}
+                        {(selectedEnriched.dataAlteracoes ?? []).map((alt, i) => (
+                          <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
+                            <div className="flex items-center gap-1 font-semibold mb-0.5"><Clock size={9} /> Remarcado em {alt.data}</div>
+                            <p>{alt.dataAnterior || "—"} → {alt.dataNova || "—"}</p>
+                            {alt.motivo && <p className="mt-0.5 italic">&ldquo;{alt.motivo}&rdquo;</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Signatários */}
+                  {selectedEnriched.assinantes && selectedEnriched.assinantes.length > 0 && (
+                    <div className="space-y-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Signatários</span>
+                      {selectedEnriched.assinantes.map((a, i) => (
+                        <div key={i} className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center shrink-0">
+                              <span className="text-[10px] font-bold">{initials(a.nome).slice(0,1)}</span>
+                            </div>
+                            <div>
+                              <p className="text-[11px] font-semibold leading-tight">{a.nome}</p>
+                              <p className="text-[10px] text-muted-foreground">{a.cargo}</p>
+                            </div>
+                          </div>
+                          {a.assinado
+                            ? <span className="flex items-center gap-1 text-[10px] text-[#3B7A14]"><CheckCircle2 size={11} /> {a.data ?? "✓"}</span>
+                            : <span className="flex items-center gap-1 text-[10px] text-amber-600"><Clock size={10} /> Pendente</span>
+                          }
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                </div>
+              </div>
+
+              {/* Direita: tabs */}
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
+
+                {/* Tab bar */}
+                <div className="flex border-b border-border shrink-0">
+                  {(["documentos", "comentarios", "subtarefas"] as const).map(t => {
+                    const labels = { documentos: "Documentos", comentarios: "Comentários", subtarefas: "Subtarefas" }
+                    return (
+                      <button
+                        key={t}
+                        onClick={() => setPanelTab(t)}
+                        className={cn(
+                          "flex-1 py-3 text-[11px] font-medium transition-colors",
+                          panelTab === t ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {labels[t]}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Tab content (scrollable) */}
+                <div className="flex-1 overflow-y-auto">
+
+                  {/* Documentos */}
+                  {panelTab === "documentos" && (
+                    <div className="p-5 space-y-2">
+                      {selectedEnriched.documentos.length === 0 && (
+                        <div className="py-10 text-center">
+                          <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center mx-auto mb-2.5">
+                            <Paperclip size={16} className="text-muted-foreground" />
+                          </div>
+                          <p className="text-xs text-muted-foreground">Nenhum documento anexado</p>
+                        </div>
+                      )}
+                      {selectedEnriched.documentos.map(d => (
+                        <div key={d.id} className="flex items-center gap-2.5 rounded-lg border border-border p-2.5 group hover:bg-accent/20 transition-colors">
+                          <div className="w-8 h-8 rounded-lg bg-[#E6F1FB] flex items-center justify-center shrink-0">
+                            <FileText size={13} className="text-[#185FA5]" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] font-medium truncate">{d.nome}</p>
+                            <p className="text-[10px] text-muted-foreground">{d.data}</p>
+                          </div>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs opacity-0 group-hover:opacity-100 px-2"><Eye size={11} /></Button>
+                        </div>
+                      ))}
+                      <Button size="sm" variant="outline" className="w-full mt-2"
+                        onClick={() => {
+                          updateAnyCard(selectedEnriched.id, {
+                            documentos: [...selectedEnriched.documentos, {
+                              id: Math.random().toString(36).slice(2),
+                              nome: `Documento_${selectedEnriched.documentos.length + 1}.pdf`,
+                              data: new Date().toLocaleDateString("pt-BR"),
+                            }],
+                          })
+                          toast({ title: "Documento adicionado" })
+                        }}
+                      >
+                        <Upload size={12} /> Adicionar documento
+                      </Button>
+                    </div>
+                  )}
+
+                  {/* Comentários */}
+                  {panelTab === "comentarios" && (
+                    <div className="p-5 space-y-3">
+                      {selectedEnriched.comentarios.length === 0 && (
+                        <p className="text-xs text-muted-foreground py-6 text-center">Nenhum comentário ainda</p>
+                      )}
+                      {selectedEnriched.comentarios.map(c => (
+                        <div key={c.id} className="space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <div className="w-5 h-5 rounded-full bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                              <span className="text-[10px] font-bold text-[#534AB7]">{initials(c.autor).slice(0, 1)}</span>
+                            </div>
+                            <span className="text-[10px] font-semibold">{c.autor}</span>
+                            <span className="text-[10px] text-muted-foreground">{c.data}</span>
+                          </div>
+                          <div className="ml-[26px] rounded-xl bg-secondary/60 px-3 py-2">
+                            <p className="text-[11px] leading-relaxed">{c.texto}</p>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="space-y-2 pt-1">
+                        <textarea
+                          value={novoComentario}
+                          onChange={e => setNovoComentario(e.target.value)}
+                          placeholder="Escreva um comentário..."
+                          className="w-full text-xs rounded-xl border border-border bg-card px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          rows={3}
+                        />
+                        <Button size="sm" className="w-full" disabled={!novoComentario.trim()}
+                          onClick={() => {
+                            updateAnyCard(selectedEnriched.id, {
+                              comentarios: [...selectedEnriched.comentarios, {
+                                id: Math.random().toString(36).slice(2),
+                                autor: "Helena Costa",
+                                texto: novoComentario.trim(),
+                                data: new Date().toLocaleDateString("pt-BR"),
+                              }],
+                            })
+                            setNovoComentario("")
+                          }}
+                        >Comentar</Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Subtarefas */}
+                  {panelTab === "subtarefas" && (
+                    <div className="p-5 space-y-2.5">
+                      {selectedEnriched.subtarefas.length > 0 && (
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-[10px] text-muted-foreground">
+                            {selectedEnriched.subtarefas.filter(s => s.concluida).length}/{selectedEnriched.subtarefas.length} concluídas
+                          </span>
+                          <div className="h-1.5 w-24 rounded-full bg-secondary overflow-hidden">
+                            <div className="h-full rounded-full bg-[#3B7A14] transition-all"
+                              style={{ width: `${(selectedEnriched.subtarefas.filter(s => s.concluida).length / selectedEnriched.subtarefas.length) * 100}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      {selectedEnriched.subtarefas.length === 0 && (
+                        <p className="text-xs text-muted-foreground py-6 text-center">Nenhuma subtarefa ainda</p>
+                      )}
+                      {selectedEnriched.subtarefas.map(s => (
+                        <div key={s.id} className="flex items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 group hover:bg-accent/20 transition-colors">
+                          <button
+                            onClick={() => updateAnyCard(selectedEnriched.id, {
+                              subtarefas: selectedEnriched.subtarefas.map(st => st.id === s.id ? { ...st, concluida: !st.concluida } : st)
+                            })}
+                            className={cn(
+                              "w-4 h-4 rounded border shrink-0 flex items-center justify-center transition-all",
+                              s.concluida ? "bg-[#3B7A14] border-[#3B7A14]" : "border-border hover:border-primary"
+                            )}
+                          >
+                            {s.concluida && <CheckCircle2 size={10} className="text-white" />}
+                          </button>
+                          <span className={cn("text-xs flex-1", s.concluida && "line-through text-muted-foreground")}>{s.nome}</span>
+                        </div>
+                      ))}
+                      {(() => {
+                        const [novaSubtarefa, setNovaSubtarefa] = [novoComentario, setNovoComentario]
+                        return null // subtarefa input uses its own add below
+                      })()}
+                      <div className="flex gap-2 pt-1">
+                        <Input
+                          placeholder="Nova subtarefa..."
+                          className="h-8 text-xs flex-1"
+                          id="nova-subtarefa-modal"
+                          onKeyDown={e => {
+                            if (e.key === "Enter") {
+                              const input = e.currentTarget
+                              const val = input.value.trim()
+                              if (!val) return
+                              updateAnyCard(selectedEnriched.id, {
+                                subtarefas: [...selectedEnriched.subtarefas, {
+                                  id: Math.random().toString(36).slice(2), nome: val, concluida: false
+                                }]
+                              })
+                              input.value = ""
+                            }
+                          }}
+                        />
+                        <Button size="sm" variant="outline" className="h-8 px-2.5"
+                          onClick={() => {
+                            const input = document.getElementById("nova-subtarefa-modal") as HTMLInputElement
+                            const val = input?.value.trim()
+                            if (!val) return
+                            updateAnyCard(selectedEnriched.id, {
+                              subtarefas: [...selectedEnriched.subtarefas, {
+                                id: Math.random().toString(36).slice(2), nome: val, concluida: false
+                              }]
+                            })
+                            input.value = ""
+                          }}
+                        ><Plus size={12} /></Button>
+                      </div>
+                    </div>
+                  )}
+
+                </div>
+              </div>
+            </div>
+
+            {/* ── Footer: salvar ─────────────────────────────────── */}
+            <div className="flex items-center justify-end gap-2 px-6 py-3 border-t border-border shrink-0 bg-muted/20">
+              <Button variant="outline" size="sm" onClick={closeModal}>Cancelar</Button>
+              <Button
+                size="sm"
+                disabled={!editCardTitulo.trim() || (dateChanged && !editCardMotivo.trim())}
+                onClick={saveEditCard}
+              >
+                Salvar alterações
+              </Button>
+            </div>
+
+          </DialogContent>
+        </Dialog>
+      )
+    })()}
+
+    {/* ── Dialog: Novo status ────────────────────────────────────── */}
+    <Dialog open={newStatusOpen} onOpenChange={setNewStatusOpen}>
+      <DialogContent className="sm:max-w-[340px]">
+        <DialogHeader>
+          <DialogTitle className="text-sm">Novo status</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 py-1">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Nome</label>
+            <Input
+              value={newStatusLabel}
+              onChange={e => setNewStatusLabel(e.target.value)}
+              placeholder="Ex: Em revisão..."
+              className="h-8 text-xs"
+              autoFocus
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Cor</label>
+            <div className="flex gap-2 flex-wrap">
+              {STATUS_COLORS.map(c => (
+                <button
+                  key={c}
+                  onClick={() => setNewStatusColor(c)}
+                  className={cn("w-7 h-7 rounded-full transition-all", newStatusColor === c ? "ring-2 ring-offset-2 ring-foreground/30 scale-110" : "hover:scale-105")}
+                  style={{ background: c }}
+                />
+              ))}
+              <input
+                type="color"
+                value={newStatusColor}
+                onChange={e => setNewStatusColor(e.target.value)}
+                className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent"
+                title="Cor personalizada"
+              />
+            </div>
+            <div className="flex items-center gap-2 mt-1">
+              <div className="h-5 px-2.5 rounded-full text-[10px] font-semibold text-white flex items-center" style={{ background: newStatusColor }}>
+                {newStatusLabel || "Preview"}
+              </div>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={() => setNewStatusOpen(false)}>Cancelar</Button>
+          <Button size="sm" disabled={!newStatusLabel.trim()} onClick={addStatus}>
+            <Plus size={12} /> Criar status
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <div className="flex flex-col">
+      {/* ── Filter bar ──────────────────────────────────────────── */}
+      <div className="px-5 py-2.5 border-b border-border bg-card flex items-center gap-2 flex-wrap shrink-0">
+        <button
+          onClick={() => setFilterFase(null)}
+          className={cn(
+            "px-3 h-7 rounded-full text-xs font-medium transition-all duration-150",
+            filterFase === null ? "bg-primary text-white" : "bg-secondary text-muted-foreground hover:text-foreground"
+          )}
+        >
+          Todas as fases
+        </button>
+        {fasesDocumentos.map(f => (
+          <button
+            key={f.numero}
+            onClick={() => setFilterFase(filterFase === f.numero ? null : f.numero)}
+            className={cn(
+              "px-3 h-7 rounded-full text-xs font-medium transition-all duration-150 border",
+              filterFase === f.numero
+                ? "text-white border-transparent"
+                : "bg-card text-muted-foreground hover:text-foreground border-border"
+            )}
+            style={filterFase === f.numero ? { background: FASE_CORES[f.numero] } : {}}
+          >
+            F{f.numero} · {f.nome}
+          </button>
+        ))}
+        <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground shrink-0">
+          {cols.map(col => {
+            const n = visibleCards.filter(c => c.status === col.id).length
+            return (
+              <span key={col.id} className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: col.cor }} />
+                {n}
+              </span>
+            )
+          })}
+          <button
+            onClick={() => setNewStatusOpen(true)}
+            className="ml-1 flex items-center gap-1 text-[11px] text-primary hover:underline transition-colors"
+          >
+            <Plus size={11} /> Status
+          </button>
+        </div>
+      </div>
+
+      {/* ── Board + side panel ──────────────────────────────────── */}
+      <div className="flex overflow-hidden" style={{ minHeight: 640 }}>
+
+        {/* Board */}
+        <div className="flex-1 overflow-x-auto overflow-y-hidden bg-secondary/20">
+          <div className="flex gap-3 p-5 items-start min-w-max h-full">
+            {cols.map(col => {
+              const colCards = visibleCards.filter(c => c.status === col.id)
+              const isDragTarget = dragOverCol === col.id && dragCardId !== null
+              return (
+                <div
+                  key={col.id}
+                  className="w-[272px] flex flex-col"
+                  style={{ maxHeight: 580 }}
+                  onDragOver={e => handleDragOver(e, col.id)}
+                  onDragLeave={() => setDragOverCol(null)}
+                  onDrop={e => handleDrop(e, col.id)}
+                >
+                  {/* Column header */}
+                  <div
+                    className={cn(
+                      "flex items-center justify-between px-3.5 py-2.5 rounded-xl mb-2.5 shrink-0 transition-all duration-150",
+                      isDragTarget && "ring-2 ring-offset-1"
+                    )}
+                    style={{
+                      background: isDragTarget ? `${col.cor}20` : col.headerBg,
+                      ...(isDragTarget ? { ringColor: col.cor } : {}),
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: col.cor }} />
+                      <span className="text-xs font-semibold" style={{ color: col.cor }}>{col.label}</span>
+                    </div>
+                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full text-white" style={{ background: col.cor }}>
+                      {colCards.length}
+                    </span>
+                  </div>
+
+                  {/* Cards */}
+                  <div
+                    className={cn(
+                      "flex-1 overflow-y-auto space-y-2.5 pb-2 pr-0.5 rounded-xl transition-all duration-150",
+                      isDragTarget && "bg-primary/5 ring-2 ring-dashed ring-primary/30"
+                    )}
+                  >
+                    {colCards.map(card => {
+                      const faseColor = FASE_CORES[card.faseNum] ?? "#666"
+                      const next = nextStatus(card.status)
+                      const nextLabel = next ? cols.find(c => c.id === next)?.label : null
+                      const isSelected = selectedId === card.id
+                      const isDragging = dragCardId === card.id
+
+                      return (
+                        <div
+                          key={card.id}
+                          draggable
+                          onDragStart={e => handleDragStart(e, card.id)}
+                          onDragEnd={handleDragEnd}
+                          onClick={() => { setSelectedId(card.id); setPanelTab("documentos"); openEditCard(card) }}
+                          className={cn(
+                            "group relative rounded-xl border bg-card p-3.5 cursor-grab active:cursor-grabbing select-none",
+                            "transition-all duration-150",
+                            isDragging && "opacity-40 scale-95 shadow-none",
+                            !isDragging && isSelected
+                              ? "border-primary/50 ring-2 ring-primary/20 shadow-sm"
+                              : "border-border hover:border-[#CECBF6] hover:shadow-md"
+                          )}
+                        >
+                          {/* Fase badge + hover action */}
+                          <div className="flex items-center justify-between mb-2.5 gap-1">
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full truncate max-w-[160px]"
+                              style={{ background: `${faseColor}15`, color: faseColor }}
+                            >
+                              F{card.faseNum} · {card.fase}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {next && (
+                                <button
+                                  onClick={e => { e.stopPropagation(); moveCard(card.id, next) }}
+                                  className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-primary hover:underline transition-opacity"
+                                >
+                                  → {nextLabel}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Title */}
+                          <p className="text-xs font-semibold leading-snug mb-1.5">{card.titulo}</p>
+
+                          {/* Prazo – visível direto no card */}
+                          {card.dataEntrega && (
+                            <div className="flex items-center gap-1 mb-2.5">
+                              <Calendar size={9} className="text-muted-foreground shrink-0" />
+                              <span className="text-[10px] font-medium text-muted-foreground">Prazo: {card.dataEntrega}</span>
+                            </div>
+                          )}
+
+                          {/* Subtarefas inline */}
+                          {card.subtarefas.length > 0 && (
+                            <div className="mb-2.5 space-y-1.5">
+                              {/* Progress bar */}
+                              {card.subtarefas.length > 1 && (
+                                <div className="flex items-center gap-2 mb-1">
+                                  <div className="flex-1 h-1 rounded-full bg-border overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-[#3B7A14] transition-all"
+                                      style={{ width: `${(card.subtarefas.filter(s=>s.concluida).length / card.subtarefas.length)*100}%` }}
+                                    />
+                                  </div>
+                                  <span className="text-[10px] text-muted-foreground shrink-0">
+                                    {card.subtarefas.filter(s=>s.concluida).length}/{card.subtarefas.length}
+                                  </span>
+                                </div>
+                              )}
+                              {card.subtarefas.slice(0, 3).map(s => (
+                                <div
+                                  key={s.id}
+                                  className="flex items-center gap-1.5"
+                                  onClick={e => {
+                                    e.stopPropagation()
+                                    updateCard(card.id, {
+                                      subtarefas: card.subtarefas.map(st => st.id === s.id ? { ...st, concluida: !st.concluida } : st)
+                                    })
+                                  }}
+                                >
+                                  <div className={cn(
+                                    "w-3.5 h-3.5 rounded border shrink-0 flex items-center justify-center cursor-pointer transition-all",
+                                    s.concluida ? "bg-[#3B7A14] border-[#3B7A14]" : "border-border hover:border-primary"
+                                  )}>
+                                    {s.concluida && <CheckCircle2 size={9} className="text-white" />}
+                                  </div>
+                                  <span className={cn("text-[10px] leading-tight cursor-pointer", s.concluida && "line-through text-muted-foreground")}>
+                                    {s.nome}
+                                  </span>
+                                </div>
+                              ))}
+                              {card.subtarefas.length > 3 && (
+                                <p className="text-[10px] text-muted-foreground pl-5">+{card.subtarefas.length - 3} mais</p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Status – selecionável direto no card fechado */}
+                          <div className="mb-2" onClick={e => e.stopPropagation()}>
+                            {(() => {
+                              const ESTADO_CFG: Record<EstadoCard, { label: string; cls: string }> = {
+                                andamento: { label: "Em andamento", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+                                concluido: { label: "Concluído",    cls: "bg-green-50 text-green-700 border-green-200" },
+                                cancelado: { label: "Cancelado",    cls: "bg-red-50 text-red-700 border-red-200" },
+                                remarcado: { label: "Remarcado",    cls: "bg-amber-50 text-amber-700 border-amber-200" },
+                              }
+                              const activeCls = card.estado
+                                ? ESTADO_CFG[card.estado].cls
+                                : "bg-muted/50 text-muted-foreground border-border/50"
+                              return (
+                                <select
+                                  value={card.estado ?? ""}
+                                  onChange={e => {
+                                    e.stopPropagation()
+                                    updateCard(card.id, { estado: (e.target.value as EstadoCard) || undefined })
+                                  }}
+                                  className={cn(
+                                    "text-[10px] font-semibold px-2 py-0.5 rounded-full border cursor-pointer appearance-none max-w-full",
+                                    activeCls
+                                  )}
+                                >
+                                  <option value="">— status —</option>
+                                  <option value="andamento">Em andamento</option>
+                                  <option value="concluido">Concluído</option>
+                                  <option value="cancelado">Cancelado</option>
+                                  <option value="remarcado">Remarcado</option>
+                                </select>
+                              )
+                            })()}
+                          </div>
+
+                          {/* Responsáveis */}
+                          {(card.responsaveis?.length > 0 || card.responsavel) && (
+                            <div className="mb-2 flex flex-wrap gap-1">
+                              {(card.responsaveis?.length > 0 ? card.responsaveis : card.responsavel ? [card.responsavel] : []).map((resp, ri) => (
+                                <span key={ri} className={cn(
+                                  "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                                  resp.tipo === "cliente" ? "bg-orange-50 text-orange-700 border border-orange-200" : "bg-secondary text-muted-foreground"
+                                )}>
+                                  <User size={9} /> {resp.nome}
+                                  {resp.tipo === "cliente" && <span className="opacity-60 text-[10px]">Cliente</span>}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Footer */}
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1.5">
+                              {tipoIcon(card.tipo)}
+                              <span className="text-[10px] text-muted-foreground">{TIPO_LABEL[card.tipo]}</span>
+                            </div>
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              {card.comentarios.length > 0 && (
+                                <span className="flex items-center gap-0.5 text-[10px]">
+                                  <MessageSquare size={10} /> {card.comentarios.length}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Assinantes */}
+                          {card.assinantes && card.assinantes.length > 0 && (
+                            <div className="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-border/60">
+                              <div className="flex -space-x-1.5 shrink-0">
+                                {card.assinantes.slice(0, 4).map((a, i) => (
+                                  <div
+                                    key={i}
+                                    className={cn(
+                                      "w-5 h-5 rounded-full border-[1.5px] border-card flex items-center justify-center text-[10px] font-bold shrink-0",
+                                      a.assinado ? "bg-[#DCFCE7] text-[#3B7A14]" : "bg-secondary text-secondary-foreground"
+                                    )}
+                                  >
+                                    {initials(a.nome).slice(0, 1)}
+                                  </div>
+                                ))}
+                              </div>
+                              <span className="text-[10px] text-muted-foreground">
+                                {card.assinantes.filter(a => a.assinado).length}/{card.assinantes.length} assinaram
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+
+                    {/* Empty column */}
+                    {colCards.length === 0 && (
+                      <div
+                        className="rounded-xl border border-dashed border-border/60 py-8 text-center cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-all"
+                        onClick={() => setNewCardColId(col.id)}
+                      >
+                        <p className="text-[11px] text-muted-foreground">Nenhum item</p>
+                      </div>
+                    )}
+
+                    {/* Add card button */}
+                    <button
+                      onClick={() => setNewCardColId(col.id)}
+                      className="w-full flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] text-muted-foreground hover:text-primary hover:bg-primary/5 border border-dashed border-border/50 hover:border-primary/30 transition-all mt-1"
+                    >
+                      <Plus size={12} /> Nova tarefa
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* ── Add new status column ─────────────────────────── */}
+            <div className="w-[200px] shrink-0">
+              <button
+                onClick={() => setNewStatusOpen(true)}
+                className="w-full h-12 rounded-xl border-2 border-dashed border-border/40 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-primary transition-all flex items-center justify-center gap-2"
+              >
+                <Plus size={13} /> Novo status
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* side panel removed – card details now live in the unified modal above */}
+        {false && selectedEnriched && (
+          <div className="w-[300px] border-l border-border bg-card flex flex-col overflow-hidden shrink-0">
+
+            {/* Panel header */}
+            <div className="px-4 pt-4 pb-3 border-b border-border shrink-0">
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <p className="text-sm font-semibold leading-snug flex-1">{selectedEnriched.titulo}</p>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => openEditCard(selectedEnriched)}
+                    className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                    title="Editar tarefa"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    onClick={() => setSelectedId(null)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Status pills */}
+              <div className="flex flex-wrap gap-1.5">
+                {cols.map(col => {
+                  const isActive = selectedEnriched.status === col.id
+                  return (
+                    <button
+                      key={col.id}
+                      onClick={() => { moveCard(selectedEnriched.id, col.id) }}
+                      className={cn(
+                        "px-2.5 h-6 rounded-full text-[10px] font-semibold transition-all duration-150 border",
+                        isActive ? "text-white border-transparent" : "bg-card border-border hover:border-current"
+                      )}
+                      style={isActive ? { background: col.cor } : { color: col.cor }}
+                    >
+                      {col.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Panel sub-tabs */}
+            <div className="flex border-b border-border shrink-0">
+              {(["detalhes", "documentos", "comentarios", "subtarefas"] as const).map(t => {
+                const labels: Record<typeof t, string> = {
+                  detalhes: "Detalhes", documentos: "Docs",
+                  comentarios: "Chat", subtarefas: "Tarefas",
+                }
+                return (
+                  <button
+                    key={t}
+                    onClick={() => setPanelTab(t)}
+                    className={cn(
+                      "flex-1 py-2 text-[11px] font-medium transition-colors",
+                      panelTab === t
+                        ? "border-b-2 border-primary text-primary"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {labels[t]}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Panel body */}
+            <div className="flex-1 overflow-y-auto">
+
+              {/* ── Detalhes ──────────────────────────────────────── */}
+              {panelTab === "detalhes" && (
+                <div className="p-4 space-y-4">
+                  <div className="space-y-2.5">
+                    <div className="flex items-start gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0 mt-0.5">Fase</span>
+                      <span
+                        className="inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: `${FASE_CORES[selectedEnriched.faseNum]}15`, color: FASE_CORES[selectedEnriched.faseNum] }}
+                      >
+                        {selectedEnriched.faseNum}. {selectedEnriched.fase}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0">Tipo</span>
+                      <div className="flex items-center gap-1">
+                        {tipoIcon(selectedEnriched.tipo)}
+                        <span className="text-[11px]">{TIPO_LABEL[selectedEnriched.tipo]}</span>
+                      </div>
+                    </div>
+                    {selectedEnriched.dataEntrega && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0">Prazo</span>
+                        <span className="text-[11px]">{selectedEnriched.dataEntrega}</span>
+                      </div>
+                    )}
+                    {selectedEnriched.estado && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0">Estado</span>
+                        {(() => {
+                          const ec: Record<EstadoCard, { label: string; cls: string }> = {
+                            andamento: { label: "Em andamento", cls: "bg-blue-50 text-blue-700 border border-blue-200" },
+                            concluido: { label: "Concluído",    cls: "bg-green-50 text-green-700 border border-green-200" },
+                            cancelado: { label: "Cancelado",    cls: "bg-red-50 text-red-700 border border-red-200" },
+                            remarcado: { label: "Remarcado",    cls: "bg-amber-50 text-amber-700 border border-amber-200" },
+                          }
+                          const cfg = ec[selectedEnriched.estado]
+                          return <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full", cfg.cls)}>{cfg.label}</span>
+                        })()}
+                      </div>
+                    )}
+                    {/* Responsáveis – sempre visível com acionável rápido */}
+                    {(() => {
+                      const currentResps = selectedEnriched.responsaveis?.length > 0
+                        ? selectedEnriched.responsaveis
+                        : selectedEnriched.responsavel ? [selectedEnriched.responsavel] : []
+                      const available = USUARIOS_PLANO.filter(u => !currentResps.some(r => r.nome === u.nome))
+                      return (
+                        <div className="flex items-start gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0 mt-1">Resp.</span>
+                          <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+                            {currentResps.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {currentResps.map((resp, ri) => (
+                                  <span key={ri} className={cn(
+                                    "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                                    resp.tipo === "cliente" ? "bg-orange-50 text-orange-700 border border-orange-200" : "bg-secondary text-muted-foreground"
+                                  )}>
+                                    <User size={9} /> {resp.nome}
+                                    {resp.tipo === "cliente" && <span className="text-[10px] opacity-60">· Cliente</span>}
+                                    <button
+                                      className="ml-0.5 opacity-40 hover:opacity-100 transition-opacity leading-none"
+                                      onClick={() => {
+                                        if (isCronoCard(selectedEnriched.id)) {
+                                          const [, faseId, atividadeId] = selectedEnriched.id.split("::")
+                                          setCronogramaFases(prev => prev.map(f => f.id !== faseId ? f : ({
+                                            ...f,
+                                            atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, responsavel: undefined })
+                                          })))
+                                        } else {
+                                          setCards(prev => prev.map(c => c.id !== selectedEnriched.id ? c : {
+                                            ...c,
+                                            responsaveis: (c.responsaveis ?? []).filter(r => r.nome !== resp.nome)
+                                          }))
+                                        }
+                                      }}
+                                    >×</button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {available.length > 0 && (
+                              <div className="flex items-center gap-1">
+                                <select
+                                  value={panelRespInput}
+                                  onChange={e => setPanelRespInput(e.target.value)}
+                                  className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-background text-foreground flex-1 min-w-0 cursor-pointer"
+                                >
+                                  <option value="">+ adicionar responsável…</option>
+                                  {available.map(u => (
+                                    <option key={u.nome} value={`${u.nome}|${u.tipo}`}>
+                                      {u.nome}{u.tipo === "cliente" ? " (cliente)" : " (backoffice)"}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  disabled={!panelRespInput}
+                                  onClick={() => {
+                                    const resp = parseResponsavel(panelRespInput)
+                                    if (!resp) return
+                                    if (isCronoCard(selectedEnriched.id)) {
+                                      const [, faseId, atividadeId] = selectedEnriched.id.split("::")
+                                      setCronogramaFases(prev => prev.map(f => f.id !== faseId ? f : ({
+                                        ...f,
+                                        atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, responsavel: resp })
+                                      })))
+                                    } else {
+                                      setCards(prev => prev.map(c => c.id !== selectedEnriched.id ? c : {
+                                        ...c,
+                                        responsaveis: [...(c.responsaveis ?? []), resp]
+                                      }))
+                                    }
+                                    setPanelRespInput("")
+                                  }}
+                                  className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-primary text-white disabled:opacity-30 shrink-0 transition-opacity"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </div>
+
+                  {/* Histórico de remarcações */}
+                  {((selectedEnriched.adendos && selectedEnriched.adendos.length > 0) ||
+                    (selectedEnriched.dataAlteracoes && selectedEnriched.dataAlteracoes.length > 0)) && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2">
+                        Histórico de Remarcações
+                      </p>
+                      <div className="space-y-1.5">
+                        {/* Crono cards: adendos */}
+                        {(selectedEnriched.adendos ?? []).map((ad, i) => (
+                          <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
+                            <div className="flex items-center gap-1 font-semibold mb-0.5">
+                              <Clock size={9} /> Remarcado em {ad.data}
+                            </div>
+                            <p className="text-amber-700">Previsto: {ad.inicio || "—"} – {ad.fim || "—"}</p>
+                            {ad.motivo && <p className="mt-0.5 italic">&ldquo;{ad.motivo}&rdquo;</p>}
+                          </div>
+                        ))}
+                        {/* Cards normais: dataAlteracoes */}
+                        {(selectedEnriched.dataAlteracoes ?? []).map((alt, i) => (
+                          <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
+                            <div className="flex items-center gap-1 font-semibold mb-0.5">
+                              <Clock size={9} /> Remarcado em {alt.data}
+                            </div>
+                            <p className="text-amber-700">{alt.dataAnterior || "—"} → {alt.dataNova || "—"}</p>
+                            {alt.motivo && <p className="mt-0.5 italic">&ldquo;{alt.motivo}&rdquo;</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedEnriched.descricao && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Descrição</p>
+                      <p className="text-xs text-muted-foreground leading-relaxed">{selectedEnriched.descricao}</p>
+                    </div>
+                  )}
+
+                  {selectedEnriched.assinantes && selectedEnriched.assinantes.length > 0 && (
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2.5">Signatários</p>
+                      <div className="space-y-2">
+                        {selectedEnriched.assinantes.map((a, i) => (
+                          <div key={i} className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center shrink-0">
+                                <span className="text-[10px] font-bold text-secondary-foreground">{initials(a.nome).slice(0,1)}</span>
+                              </div>
+                              <div>
+                                <p className="text-[11px] font-semibold leading-tight">{a.nome}</p>
+                                <p className="text-[10px] text-muted-foreground">{a.cargo}</p>
+                              </div>
+                            </div>
+                            {a.assinado ? (
+                              <div className="flex items-center gap-1 text-[#3B7A14] shrink-0">
+                                <CheckCircle2 size={12} />
+                                <span className="text-[10px]">{a.data ?? "✓"}</span>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1 text-amber-600 shrink-0">
+                                <Clock size={11} />
+                                <span className="text-[10px]">Pendente</span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Ação principal */}
+                  <div className="pt-2 border-t border-border space-y-2">
+                      <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => { setPanelTab("comentarios") }}
+                    >
+                      <MessageSquare size={12} /> Adicionar comentário
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* ── Documentos ────────────────────────────────────── */}
+              {panelTab === "documentos" && (
+                <div className="p-4 space-y-2">
+                  {selectedEnriched.documentos.length === 0 && (
+                    <div className="py-8 text-center">
+                      <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center mx-auto mb-2.5">
+                        <Paperclip size={16} className="text-muted-foreground" />
+                      </div>
+                      <p className="text-xs text-muted-foreground">Nenhum documento anexado</p>
+                    </div>
+                  )}
+                  {selectedEnriched.documentos.map(d => (
+                    <div key={d.id} className="flex items-center gap-2.5 rounded-lg border border-border p-2.5 group hover:bg-accent/20 transition-colors">
+                      <div className="w-8 h-8 rounded-lg bg-[#E6F1FB] flex items-center justify-center shrink-0">
+                        <FileText size={13} className="text-[#185FA5]" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-medium truncate">{d.nome}</p>
+                        <p className="text-[10px] text-muted-foreground">{d.data}</p>
+                      </div>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs opacity-0 group-hover:opacity-100 px-2">
+                        <Eye size={11} />
+                      </Button>
+                    </div>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full mt-1"
+                    onClick={() => {
+                      const nome = `Documento_${selectedEnriched.documentos.length + 1}.pdf`
+                      updateAnyCard(selectedEnriched.id, {
+                        documentos: [...selectedEnriched.documentos, {
+                          id: Math.random().toString(36).slice(2),
+                          nome, data: new Date().toLocaleDateString("pt-BR"),
+                        }],
+                      })
+                      toast({ title: "Documento adicionado" })
+                    }}
+                  >
+                    <Upload size={12} /> Adicionar documento
+                  </Button>
+                </div>
+              )}
+
+              {/* ── Comentários ───────────────────────────────────── */}
+              {panelTab === "comentarios" && (
+                <div className="p-4 space-y-3">
+                  {selectedEnriched.comentarios.length === 0 && (
+                    <p className="text-xs text-muted-foreground py-4 text-center">Nenhum comentário ainda</p>
+                  )}
+                  {selectedEnriched.comentarios.map(c => (
+                    <div key={c.id} className="space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-5 h-5 rounded-full bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                          <span className="text-[10px] font-bold text-[#534AB7]">{initials(c.autor).slice(0, 1)}</span>
+                        </div>
+                        <span className="text-[10px] font-semibold">{c.autor}</span>
+                        <span className="text-[10px] text-muted-foreground">{c.data}</span>
+                      </div>
+                      <div className="ml-[26px] rounded-xl bg-secondary/60 px-3 py-2">
+                        <p className="text-[11px] leading-relaxed">{c.texto}</p>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="space-y-2 pt-1">
+                    <textarea
+                      value={novoComentario}
+                      onChange={e => setNovoComentario(e.target.value)}
+                      placeholder="Escreva um comentário..."
+                      className="w-full text-xs rounded-xl border border-border bg-card px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40"
+                      rows={3}
+                    />
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      disabled={!novoComentario.trim()}
+                      onClick={() => {
+                        updateAnyCard(selectedEnriched.id, {
+                          comentarios: [...selectedEnriched.comentarios, {
+                            id: Math.random().toString(36).slice(2),
+                            autor: "Helena Costa",
+                            texto: novoComentario.trim(),
+                            data: new Date().toLocaleDateString("pt-BR"),
+                          }],
+                        })
+                        setNovoComentario("")
+                      }}
+                    >
+                      Comentar
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* ── Subtarefas ─────────────────────────────────────── */}
+              {panelTab === "subtarefas" && (
+                <div className="p-4 space-y-2.5">
+                  {selectedEnriched.subtarefas.length > 0 && (
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] text-muted-foreground">
+                        {selectedEnriched.subtarefas.filter(s => s.concluida).length}/{selectedEnriched.subtarefas.length} concluídas
+                      </span>
+                      <div className="h-1.5 w-24 rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#3B7A14] transition-all"
+                          style={{ width: `${(selectedEnriched.subtarefas.filter(s => s.concluida).length / selectedEnriched.subtarefas.length) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {selectedEnriched.subtarefas.length === 0 && (
+                    <p className="text-xs text-muted-foreground py-4 text-center">Nenhuma subtarefa ainda</p>
+                  )}
+                  {selectedEnriched.subtarefas.map(s => (
+                    <div key={s.id} className="flex items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 group hover:bg-accent/20 transition-colors">
+                      <button
+                        onClick={() => updateAnyCard(selectedEnriched.id, {
+                          subtarefas: selectedEnriched.subtarefas.map(st => st.id === s.id ? { ...st, concluida: !st.concluida } : st),
+                        })}
+                        className={cn(
+                          "w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-all",
+                          s.concluida ? "bg-[#3B7A14] border-[#3B7A14]" : "border-border hover:border-primary"
+                        )}
+                      >
+                        {s.concluida && <CheckCircle2 size={10} className="text-white" />}
+                      </button>
+                      <span className={cn("text-xs flex-1", s.concluida && "line-through text-muted-foreground")}>
+                        {s.nome}
+                      </span>
+                      <button
+                        onClick={() => updateAnyCard(selectedEnriched.id, {
+                          subtarefas: selectedEnriched.subtarefas.filter(st => st.id !== s.id),
+                        })}
+                        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-danger transition-all"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="flex gap-2 pt-1">
+                    <Input
+                      value={novaSubtarefa}
+                      onChange={e => setNovaSubtarefa(e.target.value)}
+                      placeholder="Nova subtarefa..."
+                      className="h-8 text-xs flex-1"
+                      onKeyDown={e => {
+                        if (e.key === "Enter" && novaSubtarefa.trim()) {
+                          updateAnyCard(selectedEnriched.id, {
+                            subtarefas: [...selectedEnriched.subtarefas, {
+                              id: Math.random().toString(36).slice(2),
+                              nome: novaSubtarefa.trim(),
+                              concluida: false,
+                            }],
+                          })
+                          setNovaSubtarefa("")
+                        }
+                      }}
+                    />
+                    <Button
+                      size="sm"
+                      disabled={!novaSubtarefa.trim()}
+                      onClick={() => {
+                        updateAnyCard(selectedEnriched.id, {
+                          subtarefas: [...selectedEnriched.subtarefas, {
+                            id: Math.random().toString(36).slice(2),
+                            nome: novaSubtarefa.trim(),
+                            concluida: false,
+                          }],
+                        })
+                        setNovaSubtarefa("")
+                      }}
+                    >
+                      <Plus size={13} />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+    </>
+  )
+}
+
+// ── Projetos Tab ────────────────────────────────────────────────
+type ProjetoAno = {
+  id: string
+  nome: string
+  periodo: string
+}
+
+const PROJETOS_ANO: ProjetoAno[] = [
+  { id: "2026", nome: "Projeto 2026", periodo: "Jan 2026 – Dez 2026" },
+]
+
+function ProjetosTab() {
+  const { id: empresaId } = useParams<{ id: string }>()
+  const empresa = empresasData[empresaId] ?? empresasData["1"]
+  const isCnh = empresa.tipo === "multi-unidade"
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [view, setView] = useState<"plano" | "indicadores" | "documentos" | "cronograma" | "consultor">("plano")
+  const { toast } = useToast()
+
+  const [indicadoresVinculados, setIndicadoresVinculados] = useState(indicadores)
+  const [docs, setDocs] = useState(documentos)
+  const [pastas, setPastas] = useState<DocPasta[]>(PASTAS_INICIAIS)
+  const [pastaAberta, setPastaAberta] = useState<string | null>(null)
+  const [addArquivoNome, setAddArquivoNome] = useState("")
+  const [addArquivoPasta, setAddArquivoPasta] = useState<string | null>(null)
+  const [selectedIndicador, setSelectedIndicador] = useState<typeof indicadores[number] | null>(null)
+  const [vincularOpen, setVincularOpen] = useState(false)
+  const [adicionarDocOpen, setAdicionarDocOpen] = useState(false)
+
+  // ── CNH: project list ────────────────────────────────────────
+  if (isCnh && !selectedId) {
+    return (
+      <div className="p-5">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <p className="text-base font-semibold">Projetos</p>
+            <p className="text-xs text-muted-foreground">Selecione um projeto para ver cronograma, indicadores e documentos</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          {CNH_PROJETOS.map(p => (
+            <button key={p.id} onClick={() => { setSelectedId(p.id); setView("plano") }} className="text-left group w-full">
+              <Card className="p-5 hover:border-[#CECBF6] hover:shadow-md transition-all duration-150 cursor-pointer">
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                      <Briefcase size={22} className="text-[#534AB7]" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{p.nome}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{p.periodo}</p>
+                    </div>
+                  </div>
+                  <span className={cn(
+                    "text-[10px] px-2 py-0.5 rounded-full font-semibold border shrink-0",
+                    p.status === "concluido"
+                      ? "bg-green-50 text-green-700 border-green-200"
+                      : "bg-blue-50 text-blue-700 border-blue-200"
+                  )}>
+                    {p.status === "concluido" ? "Concluído" : "Em andamento"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{p.descricao}</p>
+                <div className="mt-4 flex items-center gap-1 text-[10px] text-primary font-semibold">
+                  Ver projeto <ChevronRight size={11} className="group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </Card>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  // ── CNH: project detail — reuses the same sub-tab components ─
+  if (isCnh && selectedId) {
+    const cnhProjeto = CNH_PROJETOS.find(p => p.id === selectedId)!
+    return (
+      <div className="flex flex-col flex-1 overflow-hidden">
+        {/* Breadcrumb — identical to Plantar */}
+        <div className="px-5 py-3 border-b border-border bg-card flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={() => { setSelectedId(null); setView("plano") }}
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft size={14} /> Projetos
+          </button>
+          <span className="text-muted-foreground text-xs">/</span>
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-[#EEEDFE] flex items-center justify-center shrink-0">
+              <Briefcase size={12} className="text-[#534AB7]" />
+            </div>
+            <p className="text-sm font-semibold">{cnhProjeto.nome}</p>
+          </div>
+          <span className={cn(
+            "text-[10px] px-2 py-0.5 rounded-full font-semibold border",
+            cnhProjeto.status === "concluido"
+              ? "bg-green-50 text-green-700 border-green-200"
+              : "bg-blue-50 text-blue-700 border-blue-200"
+          )}>
+            {cnhProjeto.status === "concluido" ? "Concluído" : "Em andamento"}
+          </span>
+          <span className="ml-auto text-xs text-muted-foreground">{cnhProjeto.periodo}</span>
+        </div>
+
+        {/* Sub-tabs — identical to Plantar */}
+        <div className="flex items-center gap-1 px-5 py-2.5 border-b border-border bg-card shrink-0">
+          {([
+            { id: "plano",       label: "Plano",        icon: LayoutGrid  },
+            { id: "indicadores", label: "Indicadores",  icon: BarChart2   },
+            { id: "documentos",  label: "Documentos",   icon: FileText    },
+            { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
+            { id: "consultor",   label: "Consultor",    icon: UserCircle  },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => setView(id)}
+              className={cn(
+                "flex items-center gap-1.5 px-3.5 h-8 rounded-lg text-xs font-medium transition-all duration-150",
+                view === id
+                  ? "bg-[#EEEDFE] text-[#534AB7]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+              )}
+            >
+              <Icon size={13} />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Sub-tab content — same components as Plantar where possible */}
+        <div className="flex-1 overflow-y-auto">
+          {/* For CNH 2025 (concluded): Plano and Cronograma run inside a frozen
+              KanbanContext where every card/fase is marked as concluído */}
+          {view === "plano" && selectedId === "2025" && (
+            <KanbanContext.Provider value={{
+              cards: buildKanbanCards().map(c => ({ ...c, status: "concluido" })),
+              setCards: () => {},
+              cols: KANBAN_COLS_INITIAL,
+              setCols: () => {},
+              cronogramaFases: fasesIniciais.map(f => ({
+                ...f,
+                atividades: f.atividades.map(a => ({ ...a, concluida: true })),
+              })),
+              setCronogramaFases: () => {},
+            }}>
+              <KanbanPlano />
+            </KanbanContext.Provider>
+          )}
+          {view === "plano"      && selectedId === "2026" && <KanbanPlano />}
+          {view === "cronograma" && selectedId === "2025" && (
+            <KanbanContext.Provider value={{
+              cards: buildKanbanCards().map(c => ({ ...c, status: "concluido" })),
+              setCards: () => {},
+              cols: KANBAN_COLS_INITIAL,
+              setCols: () => {},
+              cronogramaFases: fasesIniciais.map(f => ({
+                ...f,
+                atividades: f.atividades.map(a => ({ ...a, concluida: true })),
+              })),
+              setCronogramaFases: () => {},
+            }}>
+              <CronogramaTab />
+            </KanbanContext.Provider>
+          )}
+          {view === "cronograma"  && selectedId === "2026" && <CronogramaTab />}
+          {view === "consultor"   && <CnhConsultor />}
+          {view === "indicadores" && (
+            selectedId === "2025" ? <CnhProjeto2025 /> : <CnhProjeto2026 />
+          )}
+          {view === "documentos" && (
+            selectedId === "2025"
+              ? <CnhProjeto2025Documentos />
+              : <CnhDocumentos2026 />
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const projeto = PROJETOS_ANO.find(p => p.id === selectedId)
+
+  // ── Indicador drilldown dentro da sub-aba ────────────────────
+  if (selectedId && projeto && selectedIndicador) {
+    return (
+      <div className="p-5">
+        <IndicadorDetail indicador={selectedIndicador} onBack={() => setSelectedIndicador(null)} />
+      </div>
+    )
+  }
+
+  // ── Projeto detail view ──────────────────────────────────────
+  if (selectedId && projeto) {
+    const disponiveis = CATALOGO_INDICADORES.filter(n => !indicadoresVinculados.some(i => i.nome === n))
+
+    return (
+      <div className="flex flex-col flex-1 overflow-hidden">
+        {/* Header com breadcrumb */}
+        <div className="px-5 py-3 border-b border-border bg-card flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={() => { setSelectedId(null); setView("plano") }}
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft size={14} /> Projetos
+          </button>
+          <span className="text-muted-foreground text-xs">/</span>
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-[#EEEDFE] flex items-center justify-center shrink-0">
+              <Briefcase size={12} className="text-[#534AB7]" />
+            </div>
+            <p className="text-sm font-semibold">{projeto.nome}</p>
+          </div>
+          <Badge variant="default" className="text-[10px]">Em andamento</Badge>
+          <span className="ml-auto text-xs text-muted-foreground">{projeto.periodo}</span>
+        </div>
+
+        {/* Sub-tabs */}
+        <div className="flex items-center gap-1 px-5 py-2.5 border-b border-border bg-card shrink-0">
+          {([
+            { id: "plano",       label: "Plano",        icon: LayoutGrid },
+            { id: "indicadores", label: "Indicadores",  icon: BarChart2 },
+            { id: "documentos",  label: "Documentos",   icon: FileText },
+            { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
+            { id: "consultor",   label: "Consultor",    icon: UserCircle },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => setView(id)}
+              className={cn(
+                "flex items-center gap-1.5 px-3.5 h-8 rounded-lg text-xs font-medium transition-all duration-150",
+                view === id
+                  ? "bg-[#EEEDFE] text-[#534AB7]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+              )}
+            >
+              <Icon size={13} />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Conteúdo da sub-aba */}
+        <div className="flex-1 overflow-y-auto">
+
+          {/* Plano Kanban */}
+          {view === "plano" && <KanbanPlano />}
+
+          {/* Cronograma */}
+          {view === "cronograma" && <CronogramaTab />}
+
+          {/* Consultor */}
+          {view === "consultor" && (
+            <div className="p-5 space-y-5">
+              {/* Card principal do consultor */}
+              <Card className="p-5">
+                <div className="flex items-start gap-4">
+                  <div className="w-14 h-14 rounded-2xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                    <span className="text-lg font-bold text-[#534AB7]">{initials(empresa.consultor)}</span>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-base font-semibold">{empresa.consultor}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Consultora Sênior de Governança</p>
+                    <div className="flex items-center gap-3 mt-3">
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Building2 size={12} />
+                        <span>GoNext Governance</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Calendar size={12} />
+                        <span>No projeto desde {empresa.inicio}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <Badge variant="default" className="text-[10px] shrink-0">Responsável</Badge>
+                </div>
+              </Card>
+
+              {/* Contato */}
+              <Card className="overflow-hidden">
+                <div className="px-5 py-3 border-b border-border">
+                  <p className="text-sm font-semibold">Contato</p>
+                </div>
+                <div className="divide-y divide-border">
+                  <div className="flex items-center gap-3 px-5 py-3.5">
+                    <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                      <Mail size={13} className="text-muted-foreground" />
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">E-mail</p>
+                      <p className="text-xs font-medium">helena.costa@gonext.com.br</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 px-5 py-3.5">
+                    <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                      <Phone size={13} className="text-muted-foreground" />
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">WhatsApp</p>
+                      <p className="text-xs font-medium">(11) 99999-0000</p>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Reuniões recentes */}
+              <Card className="overflow-hidden">
+                <div className="px-5 py-3 border-b border-border">
+                  <p className="text-sm font-semibold">Reuniões realizadas</p>
+                </div>
+                <div className="divide-y divide-border">
+                  {reunioes.filter(r => r.status === "realizada").slice(0, 5).map((r, i) => (
+                    <div key={i} className="flex items-center justify-between px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                          {r.tipo === "online" ? <Video size={12} className="text-muted-foreground" /> : <MapPin size={12} className="text-muted-foreground" />}
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium">{r.titulo}</p>
+                          <p className="text-[11px] text-muted-foreground">{r.data} · {r.tipo}</p>
+                        </div>
+                      </div>
+                      {r.documento && (
+                        <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => toast({ title: "Abrindo ata..." })}>
+                          <FileText size={11} /> Ata
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  {reunioes.filter(r => r.status === "realizada").length === 0 && (
+                    <p className="text-sm text-muted-foreground px-5 py-6">Nenhuma reunião realizada ainda.</p>
+                  )}
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {/* Indicadores */}
+          {view === "indicadores" && (
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold">Indicadores</p>
+                  <p className="text-xs text-muted-foreground">{indicadoresVinculados.length} indicadores vinculados ao projeto</p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setVincularOpen(true)}>
+                  <Plus size={12} /> Vincular Indicador
+                </Button>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {indicadoresVinculados.map((ind) => {
+                  const responderam = ind.respondentes.filter(r => r.respondeu).length
+                  const total       = ind.respondentes.length
+                  const pct         = Math.round((responderam / total) * 100)
+                  return (
+                    <button key={ind.id} onClick={() => setSelectedIndicador(ind)} className="text-left group">
+                      <Card className="p-4 hover:border-primary/40 hover:shadow-sm transition-all cursor-pointer group-hover:bg-accent/30">
+                        <div className="flex items-start justify-between mb-3">
+                          <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                            <FileText size={13} className="text-secondary-foreground" />
+                          </div>
+                          <Badge variant={statusVariant(ind.status)} className="text-[10px]">
+                            {statusLabel(ind.status)}
+                          </Badge>
+                        </div>
+                        <p className="text-sm font-semibold leading-snug mb-3">{ind.nome}</p>
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <Calendar size={11} />
+                            {ind.inicio && ind.fim ? `${ind.inicio} – ${ind.fim}` : `Criado em ${ind.criacao}`}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <Users size={11} />
+                            {responderam}/{total} respondentes
+                          </div>
+                          <div className="pt-1">
+                            <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
+                              <span>Progresso</span>
+                              <span>{pct}%</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-border overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${ind.status === "concluido" ? "bg-[#639922]" : "bg-primary"}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </Card>
+                    </button>
+                  )
+                })}
+              </div>
+              <VincularIndicadorDialog
+                open={vincularOpen}
+                onOpenChange={setVincularOpen}
+                disponiveis={disponiveis}
+                onSave={(nome, inicio, fim) => {
+                  const novo: typeof indicadores[number] = {
+                    id: Math.max(0, ...indicadoresVinculados.map(i => i.id)) + 1,
+                    nome,
+                    criacao: new Date().toLocaleDateString("pt-BR"),
+                    inicio,
+                    fim,
+                    status: "andamento",
+                    respondentes: usuariosIniciais.map(u => ({ nome: u.nome, cargo: u.cargo, respondeu: false, data: null, score: null })),
+                  }
+                  setIndicadoresVinculados(prev => [...prev, novo])
+                  toast({ title: "Indicador vinculado", description: `"${nome}" foi vinculado ao projeto.` })
+                }}
+              />
+            </div>
+          )}
+
+          {/* Documentos – com pastas */}
+          {view === "documentos" && (
+            <div className="p-5 space-y-3">
+              {/* Header */}
+              <div className="flex items-center justify-between mb-1">
+                <div>
+                  <p className="text-sm font-semibold">Documentos do Projeto</p>
+                  <p className="text-xs text-muted-foreground">
+                    {pastas.reduce((s, p) => s + p.arquivos.length, 0)} arquivos em {pastas.length} pastas
+                  </p>
+                </div>
+              </div>
+
+              {/* Pastas */}
+              <div className="space-y-2">
+                {pastas.map(pasta => {
+                  const isOpen = pastaAberta === pasta.id
+                  const ext2icon = (nome: string) => {
+                    if (nome.endsWith(".pdf"))  return { bg: "#FEE2E2", color: "#DC2626" }
+                    if (nome.endsWith(".xlsx") || nome.endsWith(".xls")) return { bg: "#DCFCE7", color: "#16A34A" }
+                    if (nome.endsWith(".docx") || nome.endsWith(".doc")) return { bg: "#DBEAFE", color: "#2563EB" }
+                    return { bg: "#F3F4F6", color: "#6B7280" }
+                  }
+                  return (
+                    <div key={pasta.id} className="rounded-xl border border-border overflow-hidden">
+                      {/* Pasta header */}
+                      <button
+                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/30 transition-colors text-left"
+                        onClick={() => setPastaAberta(isOpen ? null : pasta.id)}
+                      >
+                        <div
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                          style={{ background: pasta.cor + "18" }}
+                        >
+                          {isOpen
+                            ? <FolderOpen size={15} style={{ color: pasta.cor }} />
+                            : <Folder size={15} style={{ color: pasta.cor }} />
+                          }
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold">{pasta.nome}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {pasta.arquivos.length === 0 ? "Nenhum arquivo" : `${pasta.arquivos.length} arquivo${pasta.arquivos.length > 1 ? "s" : ""}`}
+                          </p>
+                        </div>
+                        <ChevronDown
+                          size={14}
+                          className={cn("text-muted-foreground transition-transform shrink-0", isOpen && "rotate-180")}
+                        />
+                      </button>
+
+                      {/* Pasta aberta: lista de arquivos */}
+                      {isOpen && (
+                        <div className="border-t border-border bg-muted/20">
+                          {pasta.arquivos.length === 0 ? (
+                            <div className="px-5 py-5 text-center">
+                              <p className="text-xs text-muted-foreground">Nenhum arquivo nesta pasta ainda</p>
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-border/60">
+                              {pasta.arquivos.map(arq => {
+                                const ic = ext2icon(arq.nome)
+                                return (
+                                  <div key={arq.id} className="flex items-center justify-between px-5 py-3 group hover:bg-accent/20 transition-colors">
+                                    <div className="flex items-center gap-3">
+                                      <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: ic.bg }}>
+                                        <FileText size={13} style={{ color: ic.color }} />
+                                      </div>
+                                      <div>
+                                        <p className="text-xs font-medium">{arq.nome}</p>
+                                        <p className="text-[10px] text-muted-foreground">{arq.tamanho} · {arq.data}</p>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                      <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs"
+                                        onClick={() => toast({ title: "Download iniciado", description: `Baixando "${arq.nome}"…`, variant: "info" })}>
+                                        <Upload size={11} className="rotate-180" /> Baixar
+                                      </Button>
+                                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+                                        onClick={() => setPastas(prev => prev.map(p => p.id !== pasta.id ? p : {
+                                          ...p, arquivos: p.arquivos.filter(a => a.id !== arq.id)
+                                        }))}>
+                                        <Trash2 size={11} />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+
+                          {/* Adicionar arquivo à pasta */}
+                          {addArquivoPasta === pasta.id ? (
+                            <div className="flex items-center gap-2 px-5 py-3 border-t border-border/60">
+                              <Input
+                                autoFocus
+                                placeholder="Nome do arquivo (ex: Contrato_v2.pdf)"
+                                value={addArquivoNome}
+                                onChange={e => setAddArquivoNome(e.target.value)}
+                                className="h-8 text-xs flex-1"
+                                onKeyDown={e => {
+                                  if (e.key === "Enter" && addArquivoNome.trim()) {
+                                    setPastas(prev => prev.map(p => p.id !== pasta.id ? p : {
+                                      ...p, arquivos: [...p.arquivos, {
+                                        id: Math.random().toString(36).slice(2),
+                                        nome: addArquivoNome.trim(),
+                                        tamanho: "—",
+                                        data: new Date().toLocaleDateString("pt-BR"),
+                                      }]
+                                    }))
+                                    setAddArquivoNome("")
+                                    setAddArquivoPasta(null)
+                                    toast({ title: "Arquivo adicionado" })
+                                  }
+                                  if (e.key === "Escape") { setAddArquivoPasta(null); setAddArquivoNome("") }
+                                }}
+                              />
+                              <Button size="sm" disabled={!addArquivoNome.trim()}
+                                onClick={() => {
+                                  if (!addArquivoNome.trim()) return
+                                  setPastas(prev => prev.map(p => p.id !== pasta.id ? p : {
+                                    ...p, arquivos: [...p.arquivos, {
+                                      id: Math.random().toString(36).slice(2),
+                                      nome: addArquivoNome.trim(),
+                                      tamanho: "—",
+                                      data: new Date().toLocaleDateString("pt-BR"),
+                                    }]
+                                  }))
+                                  setAddArquivoNome("")
+                                  setAddArquivoPasta(null)
+                                  toast({ title: "Arquivo adicionado" })
+                                }}>
+                                Adicionar
+                              </Button>
+                              <Button size="sm" variant="ghost"
+                                onClick={() => { setAddArquivoPasta(null); setAddArquivoNome("") }}>
+                                Cancelar
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="px-5 py-2.5 border-t border-border/60">
+                              <button
+                                className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-primary transition-colors"
+                                onClick={() => { setAddArquivoPasta(pasta.id); setAddArquivoNome("") }}
+                              >
+                                <Plus size={12} /> Adicionar arquivo
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+        </div>
+      </div>
+    )
+  }
+
+  // ── Lista de projetos ────────────────────────────────────────
+  const progressoMedio = Math.round(projetos.reduce((s, p) => s + p.progresso, 0) / projetos.length)
+  const indicConc      = indicadores.filter(i => i.status === "concluido").length
+
+  return (
+    <div className="p-5">
+      <div className="flex items-center justify-between mb-5">
+        <div>
+          <p className="text-base font-semibold">Projetos</p>
+          <p className="text-xs text-muted-foreground">Selecione um projeto para ver cronograma, indicadores e documentos</p>
+        </div>
+        <Button size="sm"><Plus size={13} /> Novo Projeto</Button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        {PROJETOS_ANO.map(p => (
+          <button key={p.id} onClick={() => setSelectedId(p.id)} className="text-left group w-full">
+            <Card className="p-5 hover:border-[#CECBF6] hover:shadow-md transition-all duration-150 cursor-pointer">
+              <div className="flex items-start justify-between mb-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
+                    <Briefcase size={22} className="text-[#534AB7]" />
+                  </div>
+                  <div>
+                    <p className="text-base font-bold leading-tight">{p.nome}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{p.periodo}</p>
+                  </div>
+                </div>
+                <Badge variant="default" className="text-[10px] shrink-0">Em andamento</Badge>
+              </div>
+
+              {/* Progresso */}
+              <div className="mb-5">
+                <div className="flex justify-between text-xs text-muted-foreground mb-1.5">
+                  <span>Progresso geral</span>
+                  <span className="font-semibold text-foreground">{progressoMedio}%</span>
+                </div>
+                <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progressoMedio}%` }} />
+                </div>
+              </div>
+
+              {/* Stats */}
+              <div className="grid grid-cols-3 gap-0 pt-4 border-t border-border">
+                <div className="text-center pr-3">
+                  <p className="text-xl font-bold text-foreground leading-none mb-1">{indicadores.length}</p>
+                  <p className="text-[11px] text-muted-foreground">Indicadores</p>
+                  <p className="text-[10px] text-[#639922] font-semibold mt-0.5">{indicConc} concluídos</p>
+                </div>
+                <div className="text-center border-x border-border px-3">
+                  <p className="text-xl font-bold text-foreground leading-none mb-1">{documentos.length}</p>
+                  <p className="text-[11px] text-muted-foreground">Documentos</p>
+                  <p className="text-[10px] text-muted-foreground font-medium mt-0.5">disponíveis</p>
+                </div>
+                <div className="text-center pl-3">
+                  <p className="text-xl font-bold text-foreground leading-none mb-1">{fasesIniciais.length}</p>
+                  <p className="text-[11px] text-muted-foreground">Fases</p>
+                  <p className="text-[10px] text-muted-foreground font-medium mt-0.5">no cronograma</p>
+                </div>
+              </div>
+            </Card>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // ── Main ────────────────────────────────────────────────────────
 export default function EmpresaDetailPage() {
   const params  = useParams()
@@ -3068,6 +6364,13 @@ export default function EmpresaDetailPage() {
   const { toast } = useToast()
   const [adicionarUsuarioOpen, setAdicionarUsuarioOpen] = useState(false)
   const [novoProjetoOpen, setNovoProjetoOpen] = useState(false)
+
+  // ── Estado compartilhado do Kanban (sincronizado com Gantt e Cronograma) ──
+  const [kanbanCards, setKanbanCards] = useState<KanbanCard[]>(buildKanbanCards)
+  const [kanbanCols,  setKanbanCols]  = useState<KanbanCol[]>([...KANBAN_COLS_INITIAL])
+  const [cronogramaFases, setCronogramaFases] = useState<Fase[]>(
+    fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: [...a.adendos] })) }))
+  )
 
   const handleAdicionarUsuario = (data: UsuarioProjeto) => {
     toast({ title: "Usuário adicionado", description: `${data.nome} foi adicionado à empresa ${empresa.nome}.` })
@@ -3080,29 +6383,60 @@ export default function EmpresaDetailPage() {
     })
   }
 
+  // Phase stats derivados do kanban, passados ao Gantt
+  const phaseStats = fasesDocumentos.map(f => ({
+    faseNum: f.numero,
+    nome: f.nome,
+    total: kanbanCards.filter(c => c.faseNum === f.numero).length,
+    concluido: kanbanCards.filter(c => c.faseNum === f.numero && c.status === "concluido").length,
+  }))
+
   return (
+    <KanbanContext.Provider value={{ cards: kanbanCards, setCards: setKanbanCards, cols: kanbanCols, setCols: setKanbanCols, cronogramaFases, setCronogramaFases }}>
     <>
-      <div className="px-5 py-4 border-b border-border bg-card flex items-center gap-4 shrink-0">
-        <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center shrink-0">
-          <span className="text-sm font-bold text-secondary-foreground">{ini}</span>
-        </div>
-        <div>
-          <h2 className="text-base font-semibold">{empresa.nome}</h2>
-          <p className="text-xs text-muted-foreground">{empresa.setor}</p>
+      <div className="px-5 py-3.5 border-b border-border bg-card flex items-center gap-4 shrink-0">
+        {/* Avatar */}
+        <div className="w-10 h-10 rounded-xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
+          <span className="text-sm font-bold text-[#534AB7]">{ini}</span>
         </div>
 
-        <div className="flex items-center gap-6 ml-8">
+        {/* Nome + setor + status */}
+        <div className="flex items-center gap-2.5">
+          <div>
+            <h2 className="text-base font-bold leading-tight">{empresa.nome}</h2>
+            <p className="text-xs text-muted-foreground">{empresa.setor}</p>
+          </div>
+          {empresa.novo
+            ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-blue-50 text-blue-700 border-blue-200 shrink-0">Novo</span>
+            : empresa.score > 0
+              ? <span className={cn(
+                  "text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0",
+                  empresa.score >= 80 ? "bg-green-50 text-green-700 border-green-200"
+                  : empresa.score >= 60 ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+                )}>
+                  Score {empresa.score}%
+                </span>
+              : null
+          }
+        </div>
+
+        {/* Divider */}
+        <div className="w-px h-8 bg-border mx-1 shrink-0" />
+
+        {/* Meta info */}
+        <div className="flex items-center gap-6">
           <div className="space-y-0.5">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Consultor</p>
-            <p className="text-sm font-medium">{empresa.consultor}</p>
+            <p className="text-xs font-semibold">{empresa.consultor}</p>
           </div>
           <div className="space-y-0.5">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Início do Projeto</p>
-            <p className="text-sm font-medium">{empresa.inicio}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Início</p>
+            <p className="text-xs font-semibold">{empresa.inicio}</p>
           </div>
           <div className="space-y-0.5">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Previsão de Término</p>
-            <p className="text-sm font-medium">{empresa.fim}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">Término</p>
+            <p className="text-xs font-semibold">{empresa.fim}</p>
           </div>
         </div>
 
@@ -3115,13 +6449,11 @@ export default function EmpresaDetailPage() {
       <Tabs defaultValue="visao" className="flex flex-col flex-1 overflow-hidden">
         <TabsList>
           <TabsTrigger value="visao"><LayoutDashboard />Visão Geral</TabsTrigger>
-          <TabsTrigger value="projeto"><Briefcase />Projeto</TabsTrigger>
-          <TabsTrigger value="cronograma"><CalendarDays />Cronograma</TabsTrigger>
+          <TabsTrigger value="projetos"><FolderOpen />Projetos</TabsTrigger>
           <TabsTrigger value="usuarios"><Users />Usuários</TabsTrigger>
         </TabsList>
-        <TabsContent value="visao"><VisaoGeral empresa={empresa} /></TabsContent>
-        <TabsContent value="projeto">{empresa.tipoDocumentos ? <ProjetoDocumentosTab /> : <ProjetoTab />}</TabsContent>
-        <TabsContent value="cronograma"><CronogramaTab /></TabsContent>
+        <TabsContent value="visao"><VisaoGeral empresa={empresa} phaseStats={phaseStats} /></TabsContent>
+        <TabsContent value="projetos"><ProjetosTab /></TabsContent>
         <TabsContent value="usuarios"><UsuariosTab /></TabsContent>
       </Tabs>
 
@@ -3140,5 +6472,6 @@ export default function EmpresaDetailPage() {
         onSave={handleNovoProjeto}
       />
     </>
+    </KanbanContext.Provider>
   )
 }

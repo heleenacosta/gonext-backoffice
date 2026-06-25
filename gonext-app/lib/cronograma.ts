@@ -1,5 +1,7 @@
 // ── Cronograma: tipos ────────────────────────────────────────────
 export type Adendo = { inicio: string; fim: string; motivo: string; data: string }
+export type Responsavel = { nome: string; tipo: "cliente" | "backoffice" }
+
 export type Atividade = {
   id: string
   nome: string
@@ -8,6 +10,7 @@ export type Atividade = {
   concluida: boolean
   comentario?: string
   adendos: Adendo[]
+  responsavel?: Responsavel
 }
 export type Fase = { id: string; nome: string; atividades: Atividade[] }
 

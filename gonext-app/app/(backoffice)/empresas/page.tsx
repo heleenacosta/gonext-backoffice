@@ -49,10 +49,8 @@ const TAG_STYLE: Record<EmpresaTag, string> = {
 }
 
 const empresasIniciais: Empresa[] = [
-  { id: 1,  nome: "Plantar Agro",        cnpj: "12.345.678/0001-90", setor: "Agronegócio", score: 78, ultimaAtividade: "2 dias atrás", tags: ["governanca", "sucessao"], inicio: "10/01/2025", fim: "30/09/2025", status: "em_andamento" },
-  { id: 2,  nome: "TechBr Soluções",     cnpj: "23.456.789/0001-01", setor: "Tecnologia",  score: 92, ultimaAtividade: "hoje",         tags: ["governanca"],             inicio: "15/02/2025", fim: "15/08/2025", status: "concluido" },
-  { id: 10, nome: "Holding Serra Verde", cnpj: "01.234.567/0001-89", setor: "Holding",     score: 0,  ultimaAtividade: "hoje",         tags: ["sucessao"],               inicio: "01/04/2026", fim: "31/03/2027", status: "em_andamento" },
-  { id: 9,  nome: "Horizonte Holding",   cnpj: "90.123.456/0001-78", setor: "Serviços",    score: 0,  ultimaAtividade: "hoje",                                           inicio: "17/06/2026", status: "nao_iniciado" },
+  { id: 1,  nome: "Plantar Agro", cnpj: "12.345.678/0001-90", setor: "Agronegócio", score: 78, ultimaAtividade: "2 dias atrás", tags: ["governanca", "sucessao"], inicio: "10/01/2025", fim: "30/09/2025", status: "em_andamento" },
+  { id: 11, nome: "CNH Industrial Brasil", cnpj: "59.104.422/0001-50", setor: "Indústria", score: 67, ultimaAtividade: "Hoje", tags: ["governanca"], inicio: "01/01/2025", fim: "31/12/2026", status: "em_andamento" },
 ]
 
 function EmpresaFormDialog({
