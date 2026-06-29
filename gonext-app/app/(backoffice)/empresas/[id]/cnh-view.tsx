@@ -17,7 +17,7 @@ import {
   CalendarDays, Trophy, Filter, ArrowUpRight, FileCheck, FileClock,
   FileX, FileWarning, Search, X, History, MessageSquare, Star,
   FolderOpen, Briefcase, LayoutGrid, UserCircle, FileText, UserPlus,
-  Video, Phone, Mail, Plus,
+  Video, Phone, Mail, Plus, Trash2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -1712,80 +1712,691 @@ export function CnhProjeto2025Documentos() {
   )
 }
 
-// ─── CNH Documentos 2026 (per-unit evidence + validation) ────────────────────
+// ─── CNH Documentos 2026 — Types & data ──────────────────────────────────────
 
-export function CnhDocumentos2026() {
-  const [docView, setDocView] = useState<"unidades" | "validacao">("unidades")
-  const [unidadeSelecionada, setUnidadeSelecionada] = useState<CnhUnidade | null>(null)
-  const [filtroStatus, setFiltroStatus] = useState<CnhStatus | "todos">("todos")
-  const [busca, setBusca] = useState("")
+type DocStatus2026 = "pendente" | "enviado" | "em_revisao" | "aprovado" | "reprovado"
 
-  const filtradas = useMemo(() => {
-    return cnhUnidades.filter(u => {
-      if (filtroStatus !== "todos" && u.status !== filtroStatus) return false
-      if (busca && !u.nome.toLowerCase().includes(busca.toLowerCase())) return false
-      return true
-    })
-  }, [filtroStatus, busca])
+const DOC_STATUS_2026: Record<DocStatus2026, { label: string; badge: string; dot: string }> = {
+  pendente:   { label: "Pendente",    badge: "bg-gray-100 text-gray-600 border border-gray-200",   dot: "bg-gray-400"  },
+  enviado:    { label: "Enviado",     badge: "bg-blue-50 text-blue-700 border border-blue-200",    dot: "bg-blue-600"  },
+  em_revisao: { label: "Em revisão",  badge: "bg-amber-50 text-amber-700 border border-amber-200", dot: "bg-amber-500" },
+  aprovado:   { label: "Aprovado",    badge: "bg-green-50 text-green-700 border border-green-200", dot: "bg-green-500" },
+  reprovado:  { label: "Reprovado",   badge: "bg-red-50 text-red-700 border border-red-200",       dot: "bg-red-500"   },
+}
 
-  if (unidadeSelecionada) {
-    return <UnidadeDetail unidade={unidadeSelecionada} onBack={() => setUnidadeSelecionada(null)} />
-  }
+type Doc2026 = {
+  id: string; nome: string; categoria: string; obrigatorio: boolean
+  status: DocStatus2026; dataEnvio?: string
+}
+
+type Unidade2026 = {
+  id: string; sigla: string; nome: string; docs: Doc2026[]
+}
+
+const DOC_BASE_2026: Omit<Doc2026, "status" | "dataEnvio">[] = [
+  { id: "d1",  nome: "Contrato Social Consolidado",         categoria: "Constituição", obrigatorio: true  },
+  { id: "d2",  nome: "Ata de Eleição da Diretoria",         categoria: "Governança",   obrigatorio: true  },
+  { id: "d3",  nome: "Protocolo de Governança Corporativa", categoria: "Governança",   obrigatorio: true  },
+  { id: "d4",  nome: "Regimento Interno do Conselho",       categoria: "Governança",   obrigatorio: true  },
+  { id: "d5",  nome: "Organograma Societário Atualizado",   categoria: "Estrutura",    obrigatorio: true  },
+  { id: "d6",  nome: "Declaração de Beneficiário Final",    categoria: "Compliance",   obrigatorio: true  },
+  { id: "d7",  nome: "Cadastro de Representantes Legais",   categoria: "Compliance",   obrigatorio: true  },
+  { id: "d8",  nome: "Procuração Atualizada",               categoria: "Jurídico",     obrigatorio: true  },
+  { id: "d9",  nome: "Política de Relacionamento",          categoria: "Governança",   obrigatorio: false },
+  { id: "d10", nome: "Código de Conduta e Ética",           categoria: "Compliance",   obrigatorio: false },
+]
+
+function mkDocs2026(statuses: DocStatus2026[], dates: (string | undefined)[]): Doc2026[] {
+  return DOC_BASE_2026.map((t, i) => ({ ...t, status: statuses[i] ?? "pendente", dataEnvio: dates[i] }))
+}
+
+const UNIDADES_2026_INIT: Unidade2026[] = [
+  {
+    id: "mt", sigla: "MT", nome: "Fazenda Mato Grosso",
+    docs: mkDocs2026(
+      ["aprovado","aprovado","aprovado","em_revisao","aprovado","enviado","pendente","aprovado","enviado","pendente"],
+      ["12/05","08/05","10/05","15/05","12/05","20/05",undefined,"09/05","22/05",undefined]
+    ),
+  },
+  {
+    id: "ba", sigla: "BA", nome: "Unidade Bahia",
+    docs: mkDocs2026(
+      ["aprovado","aprovado","enviado","pendente","em_revisao","aprovado","aprovado","enviado","pendente","pendente"],
+      ["10/05","10/05","18/05",undefined,"16/05","10/05","12/05","19/05",undefined,undefined]
+    ),
+  },
+  {
+    id: "go", sigla: "GO", nome: "Unidade Goiás",
+    docs: mkDocs2026(
+      ["aprovado","em_revisao","pendente","pendente","enviado","pendente","pendente","em_revisao","pendente","pendente"],
+      ["14/05","17/05",undefined,undefined,"20/05",undefined,undefined,"18/05",undefined,undefined]
+    ),
+  },
+  {
+    id: "mg", sigla: "MG", nome: "Unidade Minas Gerais",
+    docs: mkDocs2026(
+      ["aprovado","aprovado","aprovado","aprovado","aprovado","em_revisao","enviado","aprovado","aprovado","enviado"],
+      ["05/05","05/05","07/05","06/05","05/05","14/05","16/05","06/05","10/05","18/05"]
+    ),
+  },
+  {
+    id: "sp", sigla: "SP", nome: "Matriz São Paulo",
+    docs: mkDocs2026(
+      ["aprovado","aprovado","aprovado","em_revisao","aprovado","aprovado","aprovado","aprovado","enviado","aprovado"],
+      ["01/05","01/05","02/05","10/05","03/05","01/05","02/05","01/05","12/05","05/05"]
+    ),
+  },
+]
+
+function calcProg2026(u: Unidade2026) {
+  const approved = u.docs.filter(d => d.status === "aprovado").length
+  const inProg   = u.docs.filter(d => ["enviado","em_revisao"].includes(d.status)).length
+  const pending  = u.docs.filter(d => d.status === "pendente").length
+  const rejected = u.docs.filter(d => d.status === "reprovado").length
+  return { approved, inProg, pending, rejected, total: u.docs.length, pct: Math.round((approved / u.docs.length) * 100) }
+}
+
+// ─── Doc Validation Modal ─────────────────────────────────────────────────────
+
+function DocModal2026({
+  doc, unidadeNome, onClose, onApprove, onReject,
+}: {
+  doc: Doc2026; unidadeNome: string
+  onClose: () => void; onApprove: () => void; onReject: () => void
+}) {
+  const { toast } = useToast()
+  const cfg = DOC_STATUS_2026[doc.status]
+  const canValidate = doc.status === "enviado" || doc.status === "em_revisao"
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-sm leading-snug">{doc.nome}</DialogTitle>
+          <DialogDescription className="text-xs">
+            {unidadeNome} · {doc.categoria}{doc.obrigatorio ? " · Obrigatório" : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-1">
+          <div className="flex items-center gap-2">
+            <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-semibold", cfg.badge)}>{cfg.label}</span>
+            {doc.dataEnvio && <span className="text-[11px] text-muted-foreground">Enviado em {doc.dataEnvio}/2026</span>}
+          </div>
+          <div className="rounded-lg border border-dashed border-border bg-muted/20 h-36 flex flex-col items-center justify-center gap-2">
+            <FileText size={26} className="text-muted-foreground/30" />
+            <p className="text-xs text-muted-foreground">Pré-visualização do documento</p>
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5"
+              onClick={() => toast({ title: "Download iniciado", description: `"${doc.nome}"`, variant: "info" })}>
+              <Download size={11} /> Baixar arquivo
+            </Button>
+          </div>
+        </div>
+        <DialogFooter className="gap-1.5 sm:gap-1.5 flex-row justify-end">
+          <Button variant="outline" size="sm" className="text-xs h-8" onClick={onClose}>Fechar</Button>
+          {canValidate && (
+            <>
+              <Button variant="outline" size="sm"
+                className="text-xs h-8 border-red-200 text-red-700 hover:bg-red-50"
+                onClick={() => { onReject(); onClose(); toast({ title: "Documento reprovado", variant: "error" }) }}>
+                Reprovar
+              </Button>
+              <Button size="sm" className="text-xs h-8 bg-green-600 hover:bg-green-700 text-white"
+                onClick={() => { onApprove(); onClose(); toast({ title: "Documento aprovado ✓", variant: "info" }) }}>
+                Aprovar
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ─── Unit checklist ───────────────────────────────────────────────────────────
+
+function ChecklistUnidade2026({
+  unidade, allUnidades, onBack, onUpdate,
+}: {
+  unidade: Unidade2026
+  allUnidades: Unidade2026[]
+  onBack: () => void
+  onUpdate: (unitId: string, docId: string, status: DocStatus2026) => void
+}) {
+  const [filtro, setFiltro] = useState<DocStatus2026 | "todos">("todos")
+  const [modalDoc, setModalDoc] = useState<Doc2026 | null>(null)
+
+  const liveUnit = allUnidades.find(u => u.id === unidade.id) ?? unidade
+  const prog = calcProg2026(liveUnit)
+  const filtered = filtro === "todos" ? liveUnit.docs : liveUnit.docs.filter(d => d.status === filtro)
+  const FILTER_OPTS: (DocStatus2026 | "todos")[] = ["todos","aprovado","em_revisao","enviado","pendente","reprovado"]
+
+  const barColor = prog.rejected > 0 ? "#DC2626" : prog.pct >= 80 ? "#3D9B5A" : "#003D66"
 
   return (
-    <div className="flex flex-col flex-1 overflow-hidden">
-      {/* Toggle: Por Unidade / Validação Backoffice */}
-      <div className="px-5 pt-4 pb-0 shrink-0">
-        <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5 gap-0.5">
-          <button
-            onClick={() => setDocView("unidades")}
-            className={cn(
-              "px-3 py-1.5 rounded-md text-xs font-medium transition-all",
-              docView === "unidades" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Por Unidade
-          </button>
-          <button
-            onClick={() => setDocView("validacao")}
-            className={cn(
-              "px-3 py-1.5 rounded-md text-xs font-medium transition-all",
-              docView === "validacao" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Validação Backoffice
-          </button>
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Header */}
+      <div className="px-5 pt-4 pb-3 border-b border-border shrink-0">
+        <button onClick={onBack} className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground mb-2 transition-colors">
+          <ChevronLeft size={12} /> Voltar para visão geral
+        </button>
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-[#003D66] flex items-center justify-center shrink-0">
+              <span className="text-white text-[10px] font-bold">{liveUnit.sigla}</span>
+            </div>
+            <div>
+              <p className="text-sm font-semibold leading-tight">{liveUnit.nome}</p>
+              <p className="text-[11px] text-muted-foreground">{prog.approved}/{prog.total} aprovados</p>
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <p className="text-2xl font-bold leading-none" style={{ color: barColor }}>{prog.pct}%</p>
+            <p className="text-[10px] text-muted-foreground">concluído</p>
+          </div>
+        </div>
+        <div className="mt-3 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-full rounded-full transition-all duration-500" style={{ width: `${prog.pct}%`, background: barColor }} />
+        </div>
+        <div className="flex items-center gap-2 mt-2 flex-wrap">
+          {(Object.keys(DOC_STATUS_2026) as DocStatus2026[]).map(s => {
+            const count = liveUnit.docs.filter(d => d.status === s).length
+            if (!count) return null
+            return (
+              <span key={s} className={cn("text-[10px] px-2 py-0.5 rounded-full font-semibold", DOC_STATUS_2026[s].badge)}>
+                {count} {DOC_STATUS_2026[s].label.toLowerCase()}
+              </span>
+            )
+          })}
         </div>
       </div>
 
-      {docView === "unidades" && (
-        <div className="flex-1 overflow-y-auto p-5 pt-4">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="relative flex-1">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar unidade..." className="pl-8 h-8 text-xs" />
-            </div>
-            <Select value={filtroStatus} onValueChange={v => setFiltroStatus(v as CnhStatus | "todos")}>
-              <SelectTrigger className="h-8 text-xs w-44">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os status</SelectItem>
-                {(Object.keys(STATUS_CONFIG) as CnhStatus[]).map(s => (
-                  <SelectItem key={s} value={s}>{STATUS_CONFIG[s].label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <UnidadesList unidades={filtradas} onSelect={setUnidadeSelecionada} />
-        </div>
-      )}
+      {/* Filter bar */}
+      <div className="px-5 py-2 border-b border-border shrink-0 flex items-center gap-1.5 flex-wrap">
+        <span className="text-[10px] text-muted-foreground font-medium mr-0.5">Filtrar:</span>
+        {FILTER_OPTS.map(s => (
+          <button key={s} onClick={() => setFiltro(s)}
+            className={cn(
+              "text-[10px] px-2 py-0.5 rounded-full font-semibold border transition-all",
+              filtro === s
+                ? s === "todos"
+                  ? "bg-[#003D66] text-white border-[#003D66]"
+                  : DOC_STATUS_2026[s as DocStatus2026].badge
+                : "bg-transparent border-border text-muted-foreground hover:border-[#003D66]/40 hover:text-foreground"
+            )}>
+            {s === "todos" ? "Todos" : DOC_STATUS_2026[s as DocStatus2026].label}
+          </button>
+        ))}
+      </div>
 
-      {docView === "validacao" && (
-        <div className="flex-1 overflow-hidden flex flex-col">
-          <ValidationDashboard />
-        </div>
+      {/* Document list */}
+      <div className="flex-1 overflow-y-auto divide-y divide-border">
+        {filtered.map(doc => {
+          const cfg = DOC_STATUS_2026[doc.status]
+          const canOpen = doc.status !== "pendente"
+          return (
+            <div key={doc.id}
+              onClick={() => canOpen && setModalDoc(doc)}
+              className={cn(
+                "flex items-center gap-3 px-5 py-3.5 transition-colors",
+                canOpen ? "cursor-pointer hover:bg-accent/20 group" : "opacity-50"
+              )}>
+              <div className={cn("w-2 h-2 rounded-full shrink-0 mt-0.5", cfg.dot)} />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1">
+                  <p className="text-xs font-medium truncate">{doc.nome}</p>
+                  {doc.obrigatorio && <span className="text-[9px] text-red-500 font-bold shrink-0">*</span>}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {doc.categoria}{doc.dataEnvio ? ` · ${doc.dataEnvio}/2026` : ""}
+                </p>
+              </div>
+              <span className={cn("text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0", cfg.badge)}>
+                {cfg.label}
+              </span>
+              {canOpen && (
+                <Eye size={12} className="text-muted-foreground/0 group-hover:text-muted-foreground/50 transition-colors shrink-0" />
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      {modalDoc && (
+        <DocModal2026
+          doc={modalDoc}
+          unidadeNome={liveUnit.nome}
+          onClose={() => setModalDoc(null)}
+          onApprove={() => onUpdate(liveUnit.id, modalDoc.id, "aprovado")}
+          onReject={() => onUpdate(liveUnit.id, modalDoc.id, "reprovado")}
+        />
       )}
+    </div>
+  )
+}
+
+// ─── Validation overview (folder-level summary) ───────────────────────────────
+
+function ValidationOverview2026({
+  unidades, onSelectUnit,
+}: {
+  unidades: Unidade2026[]
+  onSelectUnit: (id: string) => void
+}) {
+  const totalDocs     = unidades.reduce((s, u) => s + u.docs.length, 0)
+  const totalApproved = unidades.reduce((s, u) => s + u.docs.filter(d => d.status === "aprovado").length, 0)
+  const overallPct    = Math.round((totalApproved / totalDocs) * 100)
+
+  return (
+    <div className="flex-1 overflow-y-auto p-5 space-y-4">
+      {/* Overall progress card */}
+      <Card className="p-4">
+        <div className="flex items-start justify-between mb-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Progresso Geral — CNH 2026</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{totalApproved} de {totalDocs} documentos aprovados</p>
+          </div>
+          <p className="text-2xl font-bold text-[#003D66]">{overallPct}%</p>
+        </div>
+        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-full bg-[#003D66] rounded-full transition-all" style={{ width: `${overallPct}%` }} />
+        </div>
+        <div className="flex items-center gap-4 mt-3 flex-wrap">
+          {(Object.keys(DOC_STATUS_2026) as DocStatus2026[]).map(s => {
+            const count = unidades.reduce((acc, u) => acc + u.docs.filter(d => d.status === s).length, 0)
+            if (!count) return null
+            return (
+              <div key={s} className="flex items-center gap-1.5">
+                <div className={cn("w-2 h-2 rounded-full shrink-0", DOC_STATUS_2026[s].dot)} />
+                <span className="text-[11px] text-muted-foreground">{count} {DOC_STATUS_2026[s].label.toLowerCase()}</span>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+
+      {/* Per-unit progress */}
+      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Progresso por Unidade</p>
+      <div className="space-y-2">
+        {unidades.map(unit => {
+          const prog = calcProg2026(unit)
+          const barColor = prog.rejected > 0 ? "#DC2626" : prog.pct >= 80 ? "#3D9B5A" : "#003D66"
+          return (
+            <Card key={unit.id}
+              className="p-4 cursor-pointer hover:border-[#003D66]/30 hover:shadow-sm transition-all group"
+              onClick={() => onSelectUnit(unit.id)}>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-md bg-[#003D66] flex items-center justify-center shrink-0">
+                    <span className="text-white text-[9px] font-bold">{unit.sigla}</span>
+                  </div>
+                  <p className="text-xs font-semibold">{unit.nome}</p>
+                  {prog.rejected > 0 && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-semibold">
+                      {prog.rejected} reprovado{prog.rejected > 1 ? "s" : ""}
+                    </span>
+                  )}
+                  {prog.rejected === 0 && prog.pending > 0 && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                      {prog.pending} pendente{prog.pending > 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold" style={{ color: barColor }}>{prog.pct}%</span>
+                  <ChevronRight size={13} className="text-muted-foreground/30 group-hover:text-[#003D66] group-hover:translate-x-0.5 transition-all" />
+                </div>
+              </div>
+              <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-full rounded-full transition-all" style={{ width: `${prog.pct}%`, background: barColor }} />
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1.5">
+                {prog.approved} aprovados · {prog.inProg} em análise · {prog.pending} pendentes
+              </p>
+            </Card>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ─── Simple folder file list (stateful, with drag & drop + file picker) ──────
+
+type FolderFile2026 = { id: string; nome: string; tamanho: string; data: string }
+
+function fmtSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1048576).toFixed(1)} MB`
+}
+
+function FolderFileList2026({ title, files: initialFiles }: {
+  title: string
+  files: { nome: string; tamanho: string; data: string }[]
+}) {
+  const { toast } = useToast()
+  const [files, setFiles] = useState<FolderFile2026[]>(() =>
+    initialFiles.map((f, i) => ({ ...f, id: `init-${i}` }))
+  )
+  const [isDragging, setIsDragging] = useState(false)
+
+  function addFromList(fileList: FileList) {
+    const novos: FolderFile2026[] = Array.from(fileList).map(f => ({
+      id: Math.random().toString(36).slice(2),
+      nome: f.name,
+      tamanho: fmtSize(f.size),
+      data: new Date().toLocaleDateString("pt-BR"),
+    }))
+    setFiles(prev => [...prev, ...novos])
+    toast({ title: `${novos.length} arquivo${novos.length > 1 ? "s" : ""} adicionado${novos.length > 1 ? "s" : ""}`, variant: "info" })
+  }
+
+  function openPicker() {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.multiple = true
+    input.onchange = () => { if (input.files?.length) addFromList(input.files) }
+    input.click()
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault()
+    setIsDragging(false)
+    if (e.dataTransfer.files.length) addFromList(e.dataTransfer.files)
+  }
+
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden p-5 gap-3"
+      onDragOver={e => { e.preventDefault(); setIsDragging(true) }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragging(false) }}
+      onDrop={handleDrop}>
+
+      <div className="flex items-center justify-between shrink-0">
+        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{title}</p>
+        <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={openPicker}>
+          <Plus size={11} /> Novo arquivo
+        </Button>
+      </div>
+
+      {isDragging ? (
+        <div className="flex-1 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5 flex flex-col items-center justify-center gap-2">
+          <Upload size={22} className="text-primary/50" />
+          <p className="text-xs font-medium text-primary">Solte os arquivos aqui</p>
+        </div>
+      ) : (
+        <Card className="flex-1 overflow-hidden flex flex-col">
+          {files.length === 0 ? (
+            <button
+              onClick={openPicker}
+              className="flex-1 flex flex-col items-center justify-center gap-3 hover:bg-accent/20 transition-colors rounded-xl">
+              <Upload size={24} className="text-muted-foreground/25" />
+              <div className="text-center">
+                <p className="text-xs font-medium text-muted-foreground">Arraste arquivos ou clique em "Novo arquivo"</p>
+                <p className="text-[11px] text-muted-foreground/60 mt-0.5">Qualquer tipo de arquivo</p>
+              </div>
+            </button>
+          ) : (
+            <div className="flex-1 overflow-y-auto divide-y divide-border">
+              {files.map(f => (
+                <div key={f.id} className="flex items-center gap-3 px-4 py-3.5 group hover:bg-accent/20 transition-colors">
+                  <div className="w-8 h-8 rounded-lg bg-[#E6F1FB] flex items-center justify-center shrink-0">
+                    <FileText size={14} className="text-[#185FA5]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium truncate">{f.nome}</p>
+                    <p className="text-[11px] text-muted-foreground">{f.tamanho} · {f.data}</p>
+                  </div>
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Button size="sm" variant="ghost" className="h-7 text-xs gap-1"
+                      onClick={() => toast({ title: "Download iniciado", description: `"${f.nome}"`, variant: "info" })}>
+                      <Download size={11} /> Baixar
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+                      onClick={() => setFiles(prev => prev.filter(x => x.id !== f.id))}>
+                      <Trash2 size={11} />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              <div className="px-4 py-2.5">
+                <button className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-primary transition-colors"
+                  onClick={openPicker}>
+                  <Plus size={12} /> Adicionar arquivo
+                </button>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  )
+}
+
+// ─── Orientações view ─────────────────────────────────────────────────────────
+
+function OrientacoesView2026() {
+  const { toast } = useToast()
+  return (
+    <div className="flex-1 overflow-y-auto p-5 space-y-4">
+      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Orientações do Processo 2026</p>
+      <Card className="p-5 space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+            <FileText size={18} className="text-red-600" />
+          </div>
+          <div className="flex-1">
+            <p className="text-xs font-semibold leading-snug">Orientações — Validação de Documentos CNH Industrial 2026.pdf</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">1.4 MB · Atualizado em 03/04/2026</p>
+            <Button size="sm" variant="outline" className="mt-2 h-7 text-xs gap-1.5"
+              onClick={() => toast({ title: "Download iniciado", variant: "info" })}>
+              <Download size={11} /> Baixar PDF
+            </Button>
+          </div>
+        </div>
+        <div className="border-t border-border pt-4 space-y-3">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Resumo do processo</p>
+          {[
+            { n: "1", titulo: "Envio de documentos",     desc: "O responsável de cada unidade envia os documentos obrigatórios para a pasta correspondente." },
+            { n: "2", titulo: "Revisão pelo backoffice", desc: "A equipe GoNext analisa cada documento, aprovando ou solicitando correções." },
+            { n: "3", titulo: "Validação final",         desc: "Documentos aprovados são registrados como validados. Pendências devem ser resolvidas até o prazo." },
+          ].map(step => (
+            <div key={step.n} className="flex items-start gap-3">
+              <div className="w-5 h-5 rounded-full bg-[#003D66] flex items-center justify-center text-white text-[9px] font-bold shrink-0 mt-0.5">
+                {step.n}
+              </div>
+              <div>
+                <p className="text-xs font-semibold">{step.titulo}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{step.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-border pt-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground mb-3">Documentos obrigatórios</p>
+          <div className="space-y-1.5">
+            {DOC_BASE_2026.filter(d => d.obrigatorio).map(d => (
+              <div key={d.id} className="flex items-center gap-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-[#003D66] shrink-0" />
+                <span className="text-[11px]">{d.nome}</span>
+                <span className="text-[10px] text-muted-foreground">· {d.categoria}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+// ─── CnhDocumentos2026 — main export ─────────────────────────────────────────
+
+export function CnhDocumentos2026() {
+  const [unidades, setUnidades] = useState<Unidade2026[]>(UNIDADES_2026_INIT)
+  const [selected, setSelected] = useState<string>("validacao")
+  const [unitId, setUnitId] = useState<string | null>(null)
+
+  function handleUpdateDoc(unitID: string, docId: string, status: DocStatus2026) {
+    setUnidades(prev => prev.map(u =>
+      u.id === unitID
+        ? {
+            ...u,
+            docs: u.docs.map(d =>
+              d.id === docId
+                ? { ...d, status, dataEnvio: d.dataEnvio ?? new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) }
+                : d
+            ),
+          }
+        : u
+    ))
+  }
+
+  function selectNode(id: string) {
+    if (unidades.some(u => u.id === id)) {
+      setSelected(id)
+      setUnitId(id)
+    } else {
+      setSelected(id)
+      setUnitId(null)
+    }
+  }
+
+  const selectedUnit = unitId ? unidades.find(u => u.id === unitId) ?? null : null
+
+  // Folder tree definition
+  type TNode = { id: string; label: string; isPdf?: boolean; children?: TNode[] }
+  const tree: TNode[] = [
+    { id: "contratos",    label: "Contratos"                   },
+    { id: "docs-cliente", label: "Documentos do Cliente"        },
+    { id: "atas",         label: "Atas"                         },
+    { id: "conselho",     label: "Conselho"                     },
+    {
+      id: "validacao", label: "Validação de Documentos 2026",
+      children: [
+        { id: "orientacoes", label: "Orientações do Processo 2026.pdf", isPdf: true },
+        ...unidades.map(u => ({ id: u.id, label: `${u.sigla} — ${u.nome}` })),
+      ],
+    },
+  ]
+
+  function renderTree(nodes: TNode[], depth = 0): React.ReactNode {
+    return nodes.map(node => {
+      const isActive = unitId ? unitId === node.id : selected === node.id
+      const unitData = unidades.find(u => u.id === node.id)
+      const prog = unitData ? calcProg2026(unitData) : null
+      const barColor = prog ? (prog.rejected > 0 ? "#DC2626" : prog.pct >= 80 ? "#3D9B5A" : "#003D66") : "#003D66"
+      const isExpanded = node.id === "validacao" // always expanded
+
+      return (
+        <div key={node.id}>
+          <button
+            onClick={() => selectNode(node.id)}
+            style={{ paddingLeft: `${12 + depth * 14}px` }}
+            className={cn(
+              "w-full flex items-center gap-1.5 pr-3 py-1.5 rounded-md text-left transition-all",
+              isActive
+                ? "bg-[#003D66]/[0.07] text-[#003D66] font-semibold"
+                : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
+            )}>
+            {node.isPdf
+              ? <FileText size={12} className="shrink-0 text-red-400" />
+              : <FolderOpen size={12} className={cn("shrink-0", isActive ? "text-[#003D66]" : "text-amber-400")} />
+            }
+            <span className="text-[11px] truncate flex-1 text-left">{node.label}</span>
+            {prog && (
+              <span className="text-[9px] font-bold shrink-0" style={{ color: barColor }}>
+                {prog.pct}%
+              </span>
+            )}
+          </button>
+          {node.children && isExpanded && (
+            <div>{renderTree(node.children, depth + 1)}</div>
+          )}
+        </div>
+      )
+    })
+  }
+
+  // Right panel content
+  function renderContent() {
+    if (selectedUnit) {
+      return (
+        <ChecklistUnidade2026
+          unidade={selectedUnit}
+          allUnidades={unidades}
+          onBack={() => { setUnitId(null); setSelected("validacao") }}
+          onUpdate={handleUpdateDoc}
+        />
+      )
+    }
+    switch (selected) {
+      case "validacao":
+        return (
+          <ValidationOverview2026
+            unidades={unidades}
+            onSelectUnit={id => { setUnitId(id); setSelected(id) }}
+          />
+        )
+      case "orientacoes":
+        return <OrientacoesView2026 />
+      case "contratos":
+        return (
+          <FolderFileList2026 title="Contratos" files={[
+            { nome: "Contrato de Prestação de Serviços — GoNext × CNH Industrial 2026.pdf", tamanho: "1.2 MB", data: "10/01/2026" },
+            { nome: "Aditivo 01 — Ampliação de Escopo Regional.pdf",                        tamanho: "420 KB", data: "15/02/2026" },
+          ]} />
+        )
+      case "docs-cliente":
+        return (
+          <FolderFileList2026 title="Documentos do Cliente" files={[
+            { nome: "Contrato Social CNH Industrial Brasil Ltda.pdf",  tamanho: "3.1 MB", data: "05/01/2026" },
+            { nome: "Quadro de Sócios e Administradores 2026.pdf",     tamanho: "280 KB", data: "07/01/2026" },
+            { nome: "CNPJ — Comprovante de Situação Cadastral.pdf",    tamanho: "95 KB",  data: "06/01/2026" },
+            { nome: "Certidão Negativa de Débitos Federais.pdf",       tamanho: "120 KB", data: "10/01/2026" },
+          ]} />
+        )
+      case "atas":
+        return (
+          <FolderFileList2026 title="Atas" files={[
+            { nome: "Ata — Reunião de Kickoff do Projeto 2026.pdf",       tamanho: "310 KB", data: "15/01/2026" },
+            { nome: "Ata — Alinhamento de Metodologia com Diretoria.pdf", tamanho: "295 KB", data: "03/02/2026" },
+            { nome: "Ata — Reunião de Acompanhamento Q1 2026.pdf",        tamanho: "340 KB", data: "02/04/2026" },
+          ]} />
+        )
+      case "conselho":
+        return (
+          <FolderFileList2026 title="Conselho" files={[
+            { nome: "Composição do Conselho de Administração CNH Brasil 2026.pdf", tamanho: "230 KB", data: "10/01/2026" },
+            { nome: "Regimento Interno do Conselho 2026.pdf",                      tamanho: "870 KB", data: "15/01/2026" },
+            { nome: "Ata de Eleição do Conselho — Mandato 2026–2028.pdf",          tamanho: "410 KB", data: "12/01/2026" },
+          ]} />
+        )
+      default:
+        return (
+          <div className="flex-1 flex items-center justify-center">
+            <p className="text-sm text-muted-foreground">Selecione uma pasta</p>
+          </div>
+        )
+    }
+  }
+
+  return (
+    <div className="flex flex-1 overflow-hidden">
+      {/* Left: folder tree */}
+      <div className="w-52 shrink-0 border-r border-border flex flex-col overflow-hidden bg-card">
+        <div className="px-3 pt-3 pb-2.5 shrink-0 border-b border-border">
+          <div className="flex items-center gap-2 px-1">
+            <Building2 size={13} className="text-[#003D66] shrink-0" />
+            <span className="text-[11px] font-semibold text-[#003D66] leading-tight">CNH Industrial Brasil</span>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+          {renderTree(tree)}
+        </div>
+      </div>
+
+      {/* Right: content area */}
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {renderContent()}
+      </div>
     </div>
   )
 }

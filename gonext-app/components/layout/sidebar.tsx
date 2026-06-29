@@ -19,12 +19,12 @@ export function Sidebar() {
     <aside className="w-52 h-screen bg-white border-r border-border flex flex-col py-4 shrink-0">
 
       {/* Logo */}
-      <div className="flex items-center gap-2.5 px-5 mb-6">
-        <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-[#003D66]">
+      <Link href="/dashboard" className="flex items-center gap-2.5 px-5 mb-6 group">
+        <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-[#003D66] group-hover:bg-[#005C99] transition-colors">
           <span className="text-white text-[11px] font-bold">GN</span>
         </div>
-        <span className="text-[#003D66] text-sm font-bold tracking-tight">GoNext On</span>
-      </div>
+        <span className="text-[#003D66] text-sm font-bold tracking-tight group-hover:text-[#005C99] transition-colors">GoNext On</span>
+      </Link>
 
       {/* View switcher */}
       <ViewSwitcher />

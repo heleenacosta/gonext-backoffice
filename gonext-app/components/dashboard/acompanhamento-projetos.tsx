@@ -162,37 +162,6 @@ export function AcompanhamentoProjetos({ empresaFiltro = "todas" }: { empresaFil
         )}
       </div>
 
-      {/* Detail card */}
-      {projetosFiltrados.length > 0 && (
-      <Card className="mt-3">
-        <CardHeader className="flex-row items-center justify-between">
-          <CardTitle>Detalhe — {detalheAtual} · respondentes</CardTitle>
-          <Link href={`/empresas/${projetos.find((p) => p.empresa === detalheAtual)?.id ?? 1}`} className="text-xs text-primary hover:underline flex items-center gap-0.5">
-            Ver empresa <ArrowUpRight size={11} />
-          </Link>
-        </CardHeader>
-        {detalhes.length > 0 ? (
-          <div className="grid grid-cols-3 gap-3 p-4 pt-0">
-            {detalhes.map((d) => (
-              <div key={d.nome} className="bg-muted border border-border rounded-lg p-3">
-                <p className="text-xs font-semibold text-foreground">{d.nome}</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">{d.role}</p>
-                <div className="mt-2">
-                  <Badge variant={d.statusVariant} className="text-[11px]">{d.status}</Badge>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="px-4 pb-4">
-            <EmptyState
-              title="Sem detalhamento por respondente"
-              description="Esta empresa ainda não possui respondentes cadastrados para este projeto."
-            />
-          </div>
-        )}
-      </Card>
-      )}
 
       <ConfirmDialog
         open={reenviarOpen}
