@@ -67,6 +67,7 @@ import type {
 import { VisaoGeral, IndicadorDetail } from "./visao-geral"
 import { CronogramaTab } from "./cronograma-tab"
 import { KanbanPlano } from "./kanban-plano"
+import { ConsultorTab } from "./consultor-tab"
 
 // ── Projeto Tab ─────────────────────────────────────────────────
 const CATALOGO_INDICADORES = [
@@ -953,6 +954,8 @@ function ProjetosTab() {
                 atividades: f.atividades.map(a => ({ ...a, concluida: true })),
               })),
               setCronogramaFases: () => {},
+              reunioes: [],
+              setReunioes: () => {},
             }}>
               <KanbanPlano initialCardId={initialCardId} />
             </KanbanContext.Provider>
@@ -969,6 +972,8 @@ function ProjetosTab() {
                 atividades: f.atividades.map(a => ({ ...a, concluida: true })),
               })),
               setCronogramaFases: () => {},
+              reunioes: [],
+              setReunioes: () => {},
             }}>
               <CronogramaTab />
             </KanbanContext.Provider>
@@ -1059,117 +1064,7 @@ function ProjetosTab() {
           {view === "cronograma" && <CronogramaTab />}
 
           {/* Consultor */}
-          {view === "consultor" && (
-            <div className="p-5 space-y-5">
-              {/* Card principal do consultor */}
-              <Card className="p-5">
-                <div className="flex items-start gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
-                    <span className="text-lg font-bold text-[#534AB7]">{initials(empresa.consultor)}</span>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-base font-semibold">{empresa.consultor}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Consultora Sênior de Governança</p>
-                    <div className="flex items-center gap-3 mt-3">
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Building2 size={12} />
-                        <span>GoNext Governance</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Calendar size={12} />
-                        <span>No projeto desde {empresa.inicio}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <Badge variant="default" className="text-[10px] shrink-0">Responsável</Badge>
-                </div>
-              </Card>
-
-              {/* Contato */}
-              <Card className="overflow-hidden">
-                <div className="px-5 py-3 border-b border-border">
-                  <p className="text-sm font-semibold">Contato</p>
-                </div>
-                <div className="divide-y divide-border">
-                  <div className="flex items-center gap-3 px-5 py-3.5">
-                    <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                      <Mail size={13} className="text-muted-foreground" />
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground">E-mail</p>
-                      <p className="text-xs font-medium">helena.costa@gonext.com.br</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 px-5 py-3.5">
-                    <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                      <Phone size={13} className="text-muted-foreground" />
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground">WhatsApp</p>
-                      <p className="text-xs font-medium">(11) 99999-0000</p>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-
-              {/* Reuniões realizadas */}
-              <Card className="overflow-hidden">
-                <div className="px-5 py-3 border-b border-border flex items-center justify-between">
-                  <p className="text-sm font-semibold">Reuniões realizadas</p>
-                  <span className="text-xs text-muted-foreground">
-                    {reunioesIniciais.filter(r => r.status === "realizada").length} reuniões
-                  </span>
-                </div>
-                <div className="divide-y divide-border">
-                  {reunioesIniciais.filter(r => r.status === "realizada").map((r, i) => {
-                    const tipoIcon = r.tipo === "online"
-                      ? <Video size={12} className="text-muted-foreground" />
-                      : r.tipo === "visita"
-                      ? <MapPin size={12} className="text-[#0F6E56]" />
-                      : <Users size={12} className="text-[#003D66]" />
-                    const tipoCor = r.tipo === "online"
-                      ? "bg-blue-50 text-blue-700 border-blue-200"
-                      : r.tipo === "visita"
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-navy-50 text-[#003D66] border-blue-100"
-                    const tipoLabel = r.tipo === "online" ? "Online" : r.tipo === "visita" ? "Visita" : "Presencial"
-                    return (
-                      <div key={i} className="flex items-center justify-between px-5 py-3.5 hover:bg-secondary/40 transition-colors">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                            {tipoIcon}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-medium truncate">{r.titulo}</p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-[11px] text-muted-foreground">{r.data}</span>
-                              {r.horario && (
-                                <>
-                                  <span className="text-[10px] text-muted-foreground/50">·</span>
-                                  <span className="text-[11px] text-muted-foreground">{r.horario}</span>
-                                </>
-                              )}
-                              <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded border", tipoCor)}>
-                                {tipoLabel}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        {r.documento && (
-                          <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 shrink-0 ml-2" onClick={() => toast({ title: "Abrindo ata..." })}>
-                            <FileText size={11} /> Ata
-                          </Button>
-                        )}
-                      </div>
-                    )
-                  })}
-                  {reunioesIniciais.filter(r => r.status === "realizada").length === 0 && (
-                    <p className="text-sm text-muted-foreground px-5 py-6">Nenhuma reunião realizada ainda.</p>
-                  )}
-                </div>
-              </Card>
-            </div>
-          )}
+          {view === "consultor" && <ConsultorTab consultorNome={empresa.consultor} />}
 
           {/* Indicadores */}
           {view === "indicadores" && (
@@ -1498,6 +1393,7 @@ export default function EmpresaDetailPage() {
   // ── Estado compartilhado do Kanban (sincronizado com Gantt e Cronograma) ──
   const [kanbanCards, setKanbanCards] = useState<KanbanCard[]>(buildKanbanCards)
   const [kanbanCols,  setKanbanCols]  = useState<KanbanCol[]>([...KANBAN_COLS_INITIAL])
+  const [kanbanReunioes, setKanbanReunioes] = useState<Reuniao[]>(reunioesIniciais)
   const [cronogramaFases, setCronogramaFases] = useState<Fase[]>(
     fasesIniciais.map(f => ({ ...f, atividades: f.atividades.map(a => ({ ...a, adendos: [...a.adendos] })) }))
   )
@@ -1522,7 +1418,7 @@ export default function EmpresaDetailPage() {
   }))
 
   return (
-    <KanbanContext.Provider value={{ cards: kanbanCards, setCards: setKanbanCards, cols: kanbanCols, setCols: setKanbanCols, cronogramaFases, setCronogramaFases }}>
+    <KanbanContext.Provider value={{ cards: kanbanCards, setCards: setKanbanCards, cols: kanbanCols, setCols: setKanbanCols, cronogramaFases, setCronogramaFases, reunioes: kanbanReunioes, setReunioes: setKanbanReunioes }}>
     <>
       <div className="px-5 py-3.5 border-b border-border bg-card flex items-center gap-4 shrink-0">
         {/* Avatar */}

@@ -15,6 +15,8 @@ import {
   LayoutGrid, ChevronDown, ChevronRight, GripVertical, UserCircle,
   Pencil, Trash2, Eye, PenLine, ScrollText, Upload, FolderOpen,
   Folder, AlertTriangle, X, XCircle, MessageSquare, ListChecks, User, FileText,
+  Send, Bell, Mail, MessageCircle, AlertCircle, Check, History, ArrowRight,
+  Ban, UserX, RefreshCw, TrendingUp,
 } from "lucide-react"
 import {
   type Atividade, type Adendo, type Fase, acoesNecessarias, segmentosAtividade,
@@ -23,13 +25,15 @@ import {
 import {
   fasesDocumentos, usuariosIniciais, initials, reunioes,
   ENTREGA_TIPO_LABEL, ENTREGA_STATUS_LABEL, statusBar, statusLabel, statusVariant,
+  CONSULTORES_INFO,
 } from "./_data"
 import type { Assinante } from "./_data"
 import {
   useKanban, KANBAN_COLS_INITIAL, USUARIOS_PLANO, FASE_CORES, TIPO_LABEL,
   parseResponsavel, isCronoCard, buildKanbanCards,
 } from "./_kanban-context"
-import type { KanbanCard, KanbanCol, EstadoCard, KanbanComentario, KanbanSubtarefa, KanbanDocAnexo, DataAlteracao } from "./_kanban-context"
+import type { KanbanCard, KanbanCol, EstadoCard, KanbanComentario, KanbanSubtarefa, KanbanDocAnexo, DataAlteracao, HistoricoAcao } from "./_kanban-context"
+import { syncAtividadeCliente } from "@/lib/atividades-cliente-store"
 
 export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }) {
   const { toast } = useToast()
@@ -59,6 +63,16 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
   const [editCardDataAnterior, setEditCardDataAnterior] = useState("")
   const [editCardMotivo, setEditCardMotivo]       = useState("")
   const [editCardEstado, setEditCardEstado]       = useState<EstadoCard | "">("")
+  const [editCardJustificativa, setEditCardJustificativa] = useState("")
+  const [editCardNovaDataRemarcada, setEditCardNovaDataRemarcada] = useState("")
+  const [editCardEstadoRegistrado, setEditCardEstadoRegistrado] = useState(false)
+  const [editCardConsultor, setEditCardConsultor] = useState(false)
+  const [editCardConsultores, setEditCardConsultores] = useState<string[]>([])
+
+  // ── Edição inline de entradas do histórico ───────────────────────
+  const [editingHistId, setEditingHistId]                   = useState<string | null>(null)
+  const [editingHistJustificativa, setEditingHistJustificativa] = useState("")
+  const [editingHistDataNova, setEditingHistDataNova]       = useState("")
 
   // ── Painel lateral: add rápido de responsável ────────────────────
   const [panelRespInput, setPanelRespInput]       = useState("")
@@ -106,6 +120,18 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
     setEditCardRespInput("")
     setEditCardMotivo("")
     setEditCardEstado(card.estado ?? "")
+    setEditCardJustificativa("")
+    setEditCardNovaDataRemarcada(card.dataEntrega ?? "")
+    // Estado considerado "já registrado" se há um entry no histórico com esse estado
+    const precisaRegistro: Array<EstadoCard | undefined> = ["remarcado", "cancelado_cliente", "cancelado_gonext"]
+    setEditCardEstadoRegistrado(
+      precisaRegistro.includes(card.estado) &&
+      (card.historico ?? []).some(h => h.estado === card.estado)
+    )
+    setEditingHistId(null)
+    const vinculados = card.consultoresVinculados ?? (card.consultorEnvolvido ? [] : [])
+    setEditCardConsultores(vinculados)
+    setEditCardConsultor(vinculados.length > 0)
   }
 
   // Auto-abrir card via URL param (vindo do dashboard)
@@ -213,7 +239,79 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
     const card = allCards.find(c => c.id === editCardId)
     if (!card) return
     const dateChanged = editCardData !== editCardDataAnterior
-    const today = new Date().toLocaleDateString("pt-BR")
+
+    // Validate mandatory justification — only if not already registered via "Registrar" button
+    const estadosComJustificativa: Array<EstadoCard | ""> = ["cancelado_cliente", "cancelado_gonext", "remarcado"]
+    if (estadosComJustificativa.includes(editCardEstado) && !editCardEstadoRegistrado) {
+      if (!editCardJustificativa.trim()) {
+        toast({ title: "Justificativa obrigatória", description: "Clique em 'Registrar' antes de salvar.", variant: "error" })
+        return
+      }
+      if (editCardEstado === "remarcado" && !editCardNovaDataRemarcada) {
+        toast({ title: "Nova data obrigatória", description: "Informe a nova data prevista para a remarcação.", variant: "error" })
+        return
+      }
+    }
+
+    const now = new Date()
+    const hora = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    const today = now.toLocaleDateString("pt-BR")
+
+    // Build audit history entries
+    const novasAcoes: HistoricoAcao[] = []
+    const actor = editCardResponsaveis.find(r => r.tipo === "backoffice")?.nome
+      ?? editCardResponsaveis[0]?.nome
+      ?? "Backoffice GoNext"
+
+    const ESTADO_LABELS: Record<string, string> = {
+      andamento: "Em andamento", concluido: "Concluído",
+      cancelado_cliente: "Cancelado pelo Cliente", cancelado_gonext: "Cancelado pela GoNext",
+      remarcado: "Remarcado",
+    }
+
+    if (editCardEstado && editCardEstado !== (card.estado ?? "")) {
+      let descricao = ""
+      if (editCardEstado === "remarcado") {
+        const dataDestino = editCardNovaDataRemarcada
+          ? new Date(editCardNovaDataRemarcada).toLocaleDateString("pt-BR")
+          : ""
+        descricao = `${actor} remarcou a atividade em ${today} às ${hora}`
+          + (dataDestino ? `, alterando a data para ${dataDestino}` : "")
+          + (editCardJustificativa ? `. Justificativa: ${editCardJustificativa}` : "")
+      } else if (editCardEstado === "cancelado_cliente" || editCardEstado === "cancelado_gonext") {
+        const quem = editCardEstado === "cancelado_cliente" ? "pelo Cliente" : "pela GoNext"
+        descricao = `${actor} cancelou a atividade ${quem} em ${today} às ${hora}`
+          + (editCardJustificativa ? `. Justificativa: ${editCardJustificativa}` : "")
+      } else {
+        descricao = `${actor} marcou como "${ESTADO_LABELS[editCardEstado]}" em ${today} às ${hora}`
+      }
+      novasAcoes.push({
+        id: `hist-${Date.now()}-status`,
+        tipo: "status",
+        descricao,
+        usuario: actor,
+        data: today,
+        hora,
+        estado: editCardEstado as EstadoCard,
+        justificativa: editCardJustificativa.trim() || undefined,
+        dataAnterior: editCardEstado === "remarcado" ? (card.dataEntrega ?? undefined) : undefined,
+        dataNova: editCardEstado === "remarcado" && editCardNovaDataRemarcada
+          ? new Date(editCardNovaDataRemarcada).toLocaleDateString("pt-BR") : undefined,
+      })
+    }
+
+    if (dateChanged && editCardDataAnterior && !isCronoCard(editCardId)) {
+      novasAcoes.push({
+        id: `hist-${Date.now()}-prazo`,
+        tipo: "prazo",
+        descricao: `${actor} alterou o prazo de ${editCardDataAnterior} para ${editCardData || "sem data"} em ${today} às ${hora}`,
+        usuario: actor,
+        data: today,
+        hora,
+        dataAnterior: editCardDataAnterior,
+        dataNova: editCardData || undefined,
+      })
+    }
 
     if (isCronoCard(editCardId)) {
       const [, faseId, atividadeId] = editCardId.split("::")
@@ -240,26 +338,155 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
         }),
       })))
     } else {
+      // For remarcado, use the explicitly provided new date if given
+      const dataEntregaFinal = editCardEstado === "remarcado" && editCardNovaDataRemarcada
+        ? new Date(editCardNovaDataRemarcada).toLocaleDateString("pt-BR")
+        : (editCardData || undefined)
+
       const patch: Partial<KanbanCard> = {
         titulo: editCardTitulo.trim() || card.titulo,
         responsaveis: editCardResponsaveis,
-        dataEntrega: editCardData || undefined,
-        estado: editCardEstado || undefined,
+        dataEntrega: dataEntregaFinal,
+        estado: (editCardEstado as EstadoCard) || undefined,
+        consultoresVinculados: editCardConsultores,
+        consultorEnvolvido: editCardConsultores.length > 0,
+        notificacaoConsultor: editCardConsultores.length > 0
+          ? (card.notificacaoConsultor ?? { canais: ["email" as const, "whatsapp" as const], status: "nao_enviado" as const })
+          : undefined,
       }
       if (dateChanged && editCardDataAnterior) {
         patch.dataAlteracoes = [...(card.dataAlteracoes ?? []), {
           dataAnterior: editCardDataAnterior,
           dataNova: editCardData,
-          motivo: editCardMotivo || "Remarcado",
+          motivo: editCardMotivo || (editCardJustificativa.trim()) || "Remarcado",
           data: today,
         }]
       }
+      if (novasAcoes.length > 0) {
+        patch.historico = [...(card.historico ?? []), ...novasAcoes]
+      }
       updateCard(editCardId, patch)
+
+      // Sync to client view for each "cliente" responsável
+      const clienteResps = editCardResponsaveis.filter(r => r.tipo === "cliente")
+      if (clienteResps.length > 0) {
+        const updatedCard = { ...card, ...patch }
+        clienteResps.forEach(r => {
+          syncAtividadeCliente(
+            {
+              id: updatedCard.id,
+              titulo: updatedCard.titulo,
+              fase: updatedCard.fase,
+              tipo: updatedCard.tipo,
+              status: updatedCard.status,
+              dataEntrega: updatedCard.dataEntrega,
+              documentos: updatedCard.documentos,
+            },
+            r.nome,
+            // backoffice name — use first backoffice responsável or fallback
+            editCardResponsaveis.find(r2 => r2.tipo === "backoffice")?.nome ?? "Backoffice GoNext",
+          )
+        })
+        toast({
+          title: "Cliente notificado",
+          description: `${clienteResps.map(r => r.nome.split(" ")[0]).join(", ")} recebeu notificação por e-mail e WhatsApp.`,
+          variant: "success",
+        })
+      } else {
+        toast({ title: "Tarefa atualizada", variant: "info" })
+      }
     }
 
     setEditCardId(null)
     setSelectedId(null)
-    toast({ title: "Tarefa atualizada", variant: "info" })
+  }
+
+  // ── Registrar estado (cancelado / remarcado) imediatamente no card ──
+  const handleRegistrarEstado = () => {
+    if (!editCardId || !editCardEstado) return
+    const card = allCards.find(c => c.id === editCardId)
+    if (!card) return
+
+    if (!editCardJustificativa.trim()) {
+      toast({ title: "Justificativa obrigatória", description: "Preencha o motivo para registrar.", variant: "error" })
+      return
+    }
+    if (editCardEstado === "remarcado" && !editCardNovaDataRemarcada) {
+      toast({ title: "Nova data obrigatória", description: "Informe a nova data prevista.", variant: "error" })
+      return
+    }
+
+    const now = new Date()
+    const hora = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    const today = now.toLocaleDateString("pt-BR")
+    const actor = editCardResponsaveis.find(r => r.tipo === "backoffice")?.nome ?? "Backoffice GoNext"
+
+    let descricao = ""
+    const dataDestino = editCardNovaDataRemarcada
+      ? new Date(editCardNovaDataRemarcada).toLocaleDateString("pt-BR") : ""
+
+    if (editCardEstado === "remarcado") {
+      descricao = `${actor} remarcou a atividade em ${today} às ${hora}`
+        + (dataDestino ? `, alterando a data para ${dataDestino}` : "")
+        + `. Justificativa: ${editCardJustificativa.trim()}`
+    } else if (editCardEstado === "cancelado_cliente") {
+      descricao = `${actor} cancelou a atividade pelo Cliente em ${today} às ${hora}. Justificativa: ${editCardJustificativa.trim()}`
+    } else {
+      descricao = `${actor} cancelou a atividade pela GoNext em ${today} às ${hora}. Justificativa: ${editCardJustificativa.trim()}`
+    }
+
+    const novaAcao: HistoricoAcao = {
+      id: `hist-${Date.now()}-status`,
+      tipo: "status",
+      descricao,
+      usuario: actor,
+      data: today,
+      hora,
+      estado: editCardEstado as EstadoCard,
+      justificativa: editCardJustificativa.trim(),
+      dataAnterior: editCardEstado === "remarcado" ? (card.dataEntrega ?? undefined) : undefined,
+      dataNova: editCardEstado === "remarcado" ? dataDestino || undefined : undefined,
+    }
+
+    updateCard(editCardId, {
+      estado: editCardEstado as EstadoCard,
+      dataEntrega: editCardEstado === "remarcado" && dataDestino ? dataDestino : card.dataEntrega,
+      historico: [...(card.historico ?? []), novaAcao],
+    })
+
+    setEditCardEstadoRegistrado(true)
+    toast({ title: "Registrado no histórico", variant: "success" })
+  }
+
+  // ── Salvar edição de uma entrada do histórico ────────────────────
+  const handleSalvarEdicaoHist = () => {
+    if (!editCardId || !editingHistId) return
+    const card = allCards.find(c => c.id === editCardId)
+    if (!card) return
+
+    updateCard(editCardId, {
+      historico: (card.historico ?? []).map(h => {
+        if (h.id !== editingHistId) return h
+        const dataNovaFmt = editingHistDataNova
+          ? new Date(editingHistDataNova).toLocaleDateString("pt-BR") : h.dataNova
+        const just = editingHistJustificativa.trim() || h.justificativa || ""
+        // Rebuild descrição mantendo o prefixo de autor/data, atualizando justificativa e data
+        let newDesc = h.descricao
+        if (h.estado === "remarcado" && dataNovaFmt && dataNovaFmt !== h.dataNova) {
+          newDesc = newDesc.replace(
+            /alterando a data para [^.]+/,
+            `alterando a data para ${dataNovaFmt}`
+          )
+        }
+        if (just && just !== h.justificativa) {
+          newDesc = newDesc.replace(/Justificativa: .+$/, `Justificativa: ${just}`)
+        }
+        return { ...h, justificativa: just, dataNova: dataNovaFmt, descricao: newDesc }
+      }),
+    })
+
+    setEditingHistId(null)
+    toast({ title: "Histórico atualizado", variant: "success" })
   }
 
   const addStatus = () => {
@@ -508,35 +735,141 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                   </div>
 
                   {/* Status da atividade */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Status</span>
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {(["andamento", "concluido", "cancelado", "remarcado"] as const).map(est => {
-                        const colors: Record<EstadoCard, string> = {
-                          andamento: "border-blue-400 bg-blue-50 text-blue-700",
-                          concluido: "border-green-500 bg-green-50 text-green-700",
-                          cancelado: "border-red-400 bg-red-50 text-red-700",
-                          remarcado: "border-amber-400 bg-amber-50 text-amber-700",
-                        }
-                        const labels: Record<EstadoCard, string> = {
-                          andamento: "Em andamento", concluido: "Concluído", cancelado: "Cancelado", remarcado: "Remarcado",
-                        }
+                    <div className="grid grid-cols-2 gap-1.5 mt-1">
+                      {([
+                        { est: "andamento",        label: "Em andamento",           icon: <TrendingUp size={11} />,  cls: "border-blue-300 bg-blue-50 text-blue-700",    activeCls: "border-blue-500 bg-blue-100 text-blue-800 ring-1 ring-blue-400" },
+                        { est: "concluido",        label: "Concluído",              icon: <CheckCircle2 size={11} />, cls: "border-green-300 bg-green-50 text-green-700", activeCls: "border-green-500 bg-green-100 text-green-800 ring-1 ring-green-400" },
+                        { est: "remarcado",        label: "Remarcado",              icon: <RefreshCw size={11} />,   cls: "border-amber-300 bg-amber-50 text-amber-700", activeCls: "border-amber-500 bg-amber-100 text-amber-800 ring-1 ring-amber-400" },
+                        { est: "cancelado_cliente", label: "Cancelado pelo Cliente", icon: <UserX size={11} />,       cls: "border-red-300 bg-red-50 text-red-700",       activeCls: "border-red-500 bg-red-100 text-red-800 ring-1 ring-red-400" },
+                        { est: "cancelado_gonext",  label: "Cancelado pela GoNext",  icon: <Ban size={11} />,         cls: "border-red-300 bg-red-50 text-red-700",       activeCls: "border-red-500 bg-red-100 text-red-800 ring-1 ring-red-400" },
+                      ] as const).map(({ est, label, icon, cls, activeCls }) => {
                         const isActive = editCardEstado === est
                         return (
                           <button
                             key={est}
                             type="button"
-                            onClick={() => setEditCardEstado(isActive ? "" : est)}
+                            onClick={() => {
+                              setEditCardEstado(isActive ? "" : est)
+                              if (!isActive) { setEditCardJustificativa(""); setEditCardNovaDataRemarcada(editCardData) }
+                            }}
                             className={cn(
-                              "text-[10px] font-semibold px-2.5 py-1 rounded-full border transition-all",
-                              isActive ? colors[est] : "border-border text-muted-foreground hover:border-primary/40"
+                              "flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-1.5 rounded-lg border transition-all text-left",
+                              isActive ? activeCls : cn("border-border text-muted-foreground hover:border-primary/30", cls.split(" ")[1])
                             )}
                           >
-                            {labels[est]}
+                            {icon} {label}
                           </button>
                         )
                       })}
                     </div>
+
+                    {/* Conditional: Remarcado */}
+                    {editCardEstado === "remarcado" && (
+                      editCardEstadoRegistrado ? (
+                        /* ── Success state ── */
+                        <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 flex items-center justify-between mt-1">
+                          <div className="flex items-center gap-2">
+                            <CheckCircle2 size={13} className="text-green-600 shrink-0" />
+                            <div>
+                              <p className="text-[11px] font-semibold text-green-700">Remarcação registrada</p>
+                              <p className="text-[10px] text-green-600">Salvo no histórico de ações ↓</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="text-[10px] font-medium text-green-700 underline hover:no-underline shrink-0"
+                            onClick={() => setEditCardEstadoRegistrado(false)}
+                          >
+                            Editar
+                          </button>
+                        </div>
+                      ) : (
+                        /* ── Form ── */
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2.5 mt-1">
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-700 uppercase tracking-wide">
+                            <RefreshCw size={10} /> Remarcação
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-semibold text-amber-800">Nova data prevista *</label>
+                            <Input
+                              type="date"
+                              value={editCardNovaDataRemarcada}
+                              onChange={e => setEditCardNovaDataRemarcada(e.target.value)}
+                              className="h-7 text-xs border-amber-300 bg-white focus:ring-amber-400/40"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-semibold text-amber-800">Justificativa *</label>
+                            <textarea
+                              value={editCardJustificativa}
+                              onChange={e => setEditCardJustificativa(e.target.value)}
+                              placeholder="Ex: Cliente solicitou adiamento, aguarda documento..."
+                              rows={2}
+                              className="w-full text-xs rounded-md border border-amber-300 bg-white px-2.5 py-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-amber-400/50"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleRegistrarEstado}
+                            disabled={!editCardJustificativa.trim() || !editCardNovaDataRemarcada}
+                            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg px-3 py-1.5 transition-colors"
+                          >
+                            <Check size={12} /> Registrar Remarcação
+                          </button>
+                        </div>
+                      )
+                    )}
+
+                    {/* Conditional: Cancelado */}
+                    {(editCardEstado === "cancelado_cliente" || editCardEstado === "cancelado_gonext") && (
+                      editCardEstadoRegistrado ? (
+                        /* ── Success state ── */
+                        <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 flex items-center justify-between mt-1">
+                          <div className="flex items-center gap-2">
+                            <CheckCircle2 size={13} className="text-green-600 shrink-0" />
+                            <div>
+                              <p className="text-[11px] font-semibold text-green-700">Cancelamento registrado</p>
+                              <p className="text-[10px] text-green-600">Salvo no histórico de ações ↓</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="text-[10px] font-medium text-green-700 underline hover:no-underline shrink-0"
+                            onClick={() => setEditCardEstadoRegistrado(false)}
+                          >
+                            Editar
+                          </button>
+                        </div>
+                      ) : (
+                        /* ── Form ── */
+                        <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-2 mt-1">
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold text-red-700 uppercase tracking-wide">
+                            <Ban size={10} /> Justificativa do cancelamento *
+                          </div>
+                          <textarea
+                            value={editCardJustificativa}
+                            onChange={e => setEditCardJustificativa(e.target.value)}
+                            placeholder={
+                              editCardEstado === "cancelado_cliente"
+                                ? "Ex: Cliente optou por não prosseguir com esta etapa..."
+                                : "Ex: Escopo alterado, atividade absorvida por outra entrega..."
+                            }
+                            rows={3}
+                            className="w-full text-xs rounded-md border border-red-300 bg-white px-2.5 py-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-red-400/50"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleRegistrarEstado}
+                            disabled={!editCardJustificativa.trim()}
+                            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg px-3 py-1.5 transition-colors"
+                          >
+                            <Check size={12} /> Confirmar Cancelamento
+                          </button>
+                        </div>
+                      )
+                    )}
                   </div>
 
                   {/* Responsáveis */}
@@ -581,29 +914,251 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                     </div>
                   </div>
 
-                  {/* Histórico de remarcações */}
-                  {((selectedEnriched.adendos && selectedEnriched.adendos.length > 0) ||
-                    (selectedEnriched.dataAlteracoes && selectedEnriched.dataAlteracoes.length > 0)) && (
+                  {/* Consultor — multi-select */}
+                  {!isCronoCard(editCardId ?? "") && (
                     <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Histórico de Remarcações</span>
-                      <div className="space-y-1.5 mt-1">
-                        {(selectedEnriched.adendos ?? []).map((ad, i) => (
-                          <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
-                            <div className="flex items-center gap-1 font-semibold mb-0.5"><Clock size={9} /> Remarcado em {ad.data}</div>
-                            <p>{ad.inicio || "—"} – {ad.fim || "—"}</p>
-                            {ad.motivo && <p className="mt-0.5 italic">&ldquo;{ad.motivo}&rdquo;</p>}
-                          </div>
-                        ))}
-                        {(selectedEnriched.dataAlteracoes ?? []).map((alt, i) => (
-                          <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
-                            <div className="flex items-center gap-1 font-semibold mb-0.5"><Clock size={9} /> Remarcado em {alt.data}</div>
-                            <p>{alt.dataAnterior || "—"} → {alt.dataNova || "—"}</p>
-                            {alt.motivo && <p className="mt-0.5 italic">&ldquo;{alt.motivo}&rdquo;</p>}
-                          </div>
-                        ))}
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Consultores vinculados</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.keys(CONSULTORES_INFO).map(nome => {
+                          const selected = editCardConsultores.includes(nome)
+                          return (
+                            <button
+                              key={nome}
+                              type="button"
+                              onClick={() => {
+                                setEditCardConsultores(prev =>
+                                  prev.includes(nome) ? prev.filter(n => n !== nome) : [...prev, nome]
+                                )
+                              }}
+                              className={cn(
+                                "text-[10px] font-medium px-2 py-0.5 rounded-full border transition-colors",
+                                selected
+                                  ? "bg-[#534AB7] text-white border-[#534AB7]"
+                                  : "bg-transparent text-muted-foreground border-border hover:border-[#534AB7]/60 hover:text-[#534AB7]"
+                              )}
+                            >
+                              {nome.split(" ")[0]} {nome.split(" ").slice(-1)[0]}
+                            </button>
+                          )
+                        })}
                       </div>
+                      {editCardConsultores.length === 0 && (
+                        <p className="text-[9px] text-muted-foreground/50">Nenhum consultor selecionado</p>
+                      )}
                     </div>
                   )}
+
+                  {/* Histórico de Ações */}
+                  {(() => {
+                    const ESTADO_HIST_LABELS: Record<string, string> = {
+                      andamento: "Em andamento", concluido: "Concluído",
+                      cancelado_cliente: "Cancelado pelo Cliente", cancelado_gonext: "Cancelado pela GoNext",
+                      remarcado: "Remarcado",
+                    }
+                    const TIPO_ICON_HIST: Record<string, React.ReactNode> = {
+                      status:      <CheckCircle2 size={10} />,
+                      prazo:       <Calendar size={10} />,
+                      responsavel: <User size={10} />,
+                      comentario:  <MessageSquare size={10} />,
+                    }
+                    const ESTADO_COR_HIST: Record<string, string> = {
+                      andamento: "text-blue-700 bg-blue-50 border-blue-200",
+                      concluido: "text-green-700 bg-green-50 border-green-200",
+                      cancelado_cliente: "text-red-700 bg-red-50 border-red-200",
+                      cancelado_gonext: "text-red-700 bg-red-50 border-red-200",
+                      remarcado: "text-amber-700 bg-amber-50 border-amber-200",
+                    }
+
+                    // Merge typed historico + legacy dataAlteracoes + legacy adendos
+                    const typedHistory: HistoricoAcao[] = selectedEnriched.historico ?? []
+                    const legacyAlt: HistoricoAcao[] = (selectedEnriched.dataAlteracoes ?? []).map((alt, i) => ({
+                      id: `legacy-alt-${i}`,
+                      tipo: "prazo" as const,
+                      descricao: `Prazo alterado de ${alt.dataAnterior || "—"} para ${alt.dataNova || "—"}${alt.motivo ? `. Motivo: ${alt.motivo}` : ""}`,
+                      usuario: "Backoffice",
+                      data: alt.data,
+                      hora: "",
+                      dataAnterior: alt.dataAnterior,
+                      dataNova: alt.dataNova,
+                    }))
+                    const legacyAdendo: HistoricoAcao[] = (selectedEnriched.adendos ?? []).map((ad, i) => ({
+                      id: `legacy-adendo-${i}`,
+                      tipo: "prazo" as const,
+                      descricao: `Remarcado em ${ad.data}${ad.motivo ? `. Motivo: ${ad.motivo}` : ""}`,
+                      usuario: "Backoffice",
+                      data: ad.data,
+                      hora: "",
+                    }))
+
+                    const allHistory = [...typedHistory, ...legacyAlt, ...legacyAdendo]
+                    if (allHistory.length === 0) return null
+
+                    const canEdit = (h: HistoricoAcao) =>
+                      !!h.estado && ["remarcado", "cancelado_cliente", "cancelado_gonext"].includes(h.estado)
+                      && !h.id.startsWith("legacy-")
+
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <History size={11} className="text-muted-foreground" />
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Histórico de Ações</span>
+                          <span className="text-[10px] text-muted-foreground/50">· {allHistory.length}</span>
+                        </div>
+
+                        {/* Timeline */}
+                        <div className="relative pl-3 space-y-0">
+                          <div className="absolute left-[5px] top-2 bottom-2 w-px bg-border" />
+
+                          {allHistory.map((h, i) => {
+                            const isEditing = editingHistId === h.id
+
+                            return (
+                              <div key={h.id ?? i} className="relative pl-4 pb-3 last:pb-0 group/hist">
+                                {/* Timeline dot */}
+                                <div className={cn(
+                                  "absolute left-[-1px] top-[5px] w-3 h-3 rounded-full border-2 border-background",
+                                  h.estado
+                                    ? ESTADO_COR_HIST[h.estado]?.split(" ")[0]?.replace("text-", "bg-") ?? "bg-muted"
+                                    : h.tipo === "prazo" ? "bg-amber-400" : "bg-[#534AB7]"
+                                )} />
+
+                                <div className={cn(
+                                  "rounded-lg border bg-card px-3 py-2.5 space-y-1.5 transition-colors",
+                                  isEditing ? "border-[#534AB7]/30 bg-[#FAFAFE]" : "border-border"
+                                )}>
+                                  {!isEditing ? (
+                                    <>
+                                      {/* Badge (estado) OR description text (legacy) */}
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="flex-1 min-w-0">
+                                          {h.estado ? (
+                                            <span className={cn(
+                                              "inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full border",
+                                              ESTADO_COR_HIST[h.estado] ?? "bg-muted text-muted-foreground border-border"
+                                            )}>
+                                              {ESTADO_HIST_LABELS[h.estado] ?? h.estado}
+                                            </span>
+                                          ) : (
+                                            <p className="text-[11px] text-foreground/80 leading-snug">{h.descricao}</p>
+                                          )}
+                                        </div>
+                                        {canEdit(h) && (
+                                          <button
+                                            type="button"
+                                            title="Editar este registro"
+                                            onClick={() => {
+                                              setEditingHistId(h.id)
+                                              setEditingHistJustificativa(h.justificativa ?? "")
+                                              setEditingHistDataNova(
+                                                h.dataNova
+                                                  ? (() => {
+                                                      const [d, m, y] = h.dataNova.split("/")
+                                                      return `${y}-${m}-${d}`
+                                                    })()
+                                                  : ""
+                                              )
+                                            }}
+                                            className="opacity-0 group-hover/hist:opacity-100 transition-opacity p-0.5 rounded hover:bg-accent shrink-0 mt-0.5"
+                                          >
+                                            <Pencil size={9} className="text-muted-foreground" />
+                                          </button>
+                                        )}
+                                      </div>
+
+                                      {/* Date range */}
+                                      {h.dataAnterior && h.dataNova && (
+                                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground mt-1">
+                                          <span>{h.dataAnterior}</span>
+                                          <ArrowRight size={9} />
+                                          <span className="font-semibold text-foreground">{h.dataNova}</span>
+                                        </div>
+                                      )}
+
+                                      {/* Justificativa */}
+                                      {h.justificativa && (
+                                        <div className="flex items-start gap-1 text-[10px] text-muted-foreground italic mt-1">
+                                          <MessageSquare size={9} className="shrink-0 mt-0.5" />
+                                          <span>&ldquo;{h.justificativa}&rdquo;</span>
+                                        </div>
+                                      )}
+
+                                      {/* Footer: user · date */}
+                                      <div className="flex items-center gap-1 text-[9px] text-muted-foreground/50 pt-1 border-t border-border/40 mt-1">
+                                        <User size={8} />
+                                        <span>{h.usuario}</span>
+                                        {h.data && (
+                                          <>
+                                            <span className="mx-0.5">·</span>
+                                            <span>{h.data}{h.hora ? ` às ${h.hora}` : ""}</span>
+                                          </>
+                                        )}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    /* ── Inline edit form ── */
+                                    <div className="space-y-2.5">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-bold text-[#534AB7] uppercase tracking-wide flex items-center gap-1">
+                                          <Pencil size={9} /> Editando registro
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingHistId(null)}
+                                          className="text-muted-foreground hover:text-foreground"
+                                        >
+                                          <X size={12} />
+                                        </button>
+                                      </div>
+
+                                      {/* Nova data — só para remarcado */}
+                                      {h.estado === "remarcado" && (
+                                        <div className="space-y-1">
+                                          <label className="text-[10px] font-semibold text-muted-foreground">Nova data</label>
+                                          <Input
+                                            type="date"
+                                            value={editingHistDataNova}
+                                            onChange={e => setEditingHistDataNova(e.target.value)}
+                                            className="h-7 text-xs"
+                                          />
+                                        </div>
+                                      )}
+
+                                      <div className="space-y-1">
+                                        <label className="text-[10px] font-semibold text-muted-foreground">Justificativa</label>
+                                        <textarea
+                                          value={editingHistJustificativa}
+                                          onChange={e => setEditingHistJustificativa(e.target.value)}
+                                          rows={2}
+                                          className="w-full text-xs rounded-md border border-border bg-white px-2.5 py-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-[#534AB7]/30"
+                                        />
+                                      </div>
+
+                                      <div className="flex items-center gap-2 pt-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={handleSalvarEdicaoHist}
+                                          className="flex-1 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-white bg-[#534AB7] hover:bg-[#4840a0] rounded-lg px-3 py-1.5 transition-colors"
+                                        >
+                                          <Check size={11} /> Salvar alteração
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingHistId(null)}
+                                          className="text-[11px] font-medium text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors"
+                                        >
+                                          Cancelar
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })()}
 
                   {/* Signatários */}
                   {selectedEnriched.assinantes && selectedEnriched.assinantes.length > 0 && (
@@ -1083,10 +1638,11 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                           <div className="mb-2" onClick={e => e.stopPropagation()}>
                             {(() => {
                               const ESTADO_CFG: Record<EstadoCard, { label: string; cls: string }> = {
-                                andamento: { label: "Em andamento", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-                                concluido: { label: "Concluído",    cls: "bg-green-50 text-green-700 border-green-200" },
-                                cancelado: { label: "Cancelado",    cls: "bg-red-50 text-red-700 border-red-200" },
-                                remarcado: { label: "Remarcado",    cls: "bg-amber-50 text-amber-700 border-amber-200" },
+                                andamento:         { label: "Em andamento",           cls: "bg-blue-50 text-blue-700 border-blue-200" },
+                                concluido:         { label: "Concluído",              cls: "bg-green-50 text-green-700 border-green-200" },
+                                cancelado_cliente: { label: "Cancelado (Cliente)",    cls: "bg-red-50 text-red-700 border-red-200" },
+                                cancelado_gonext:  { label: "Cancelado (GoNext)",     cls: "bg-red-50 text-red-700 border-red-200" },
+                                remarcado:         { label: "Remarcado",              cls: "bg-amber-50 text-amber-700 border-amber-200" },
                               }
                               const activeCls = card.estado
                                 ? ESTADO_CFG[card.estado].cls
@@ -1106,8 +1662,9 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                                   <option value="">— status —</option>
                                   <option value="andamento">Em andamento</option>
                                   <option value="concluido">Concluído</option>
-                                  <option value="cancelado">Cancelado</option>
                                   <option value="remarcado">Remarcado</option>
+                                  <option value="cancelado_cliente">Cancelado (Cliente)</option>
+                                  <option value="cancelado_gonext">Cancelado (GoNext)</option>
                                 </select>
                               )
                             })()}
@@ -1209,10 +1766,10 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
             {/* Panel header */}
             <div className="px-4 pt-4 pb-3 border-b border-border shrink-0">
               <div className="flex items-start justify-between gap-2 mb-3">
-                <p className="text-sm font-semibold leading-snug flex-1">{selectedEnriched.titulo}</p>
+                <p className="text-sm font-semibold leading-snug flex-1">{selectedEnriched!.titulo}</p>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
-                    onClick={() => openEditCard(selectedEnriched)}
+                    onClick={() => openEditCard(selectedEnriched!)}
                     className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
                     title="Editar tarefa"
                   >
@@ -1230,11 +1787,11 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
               {/* Status pills */}
               <div className="flex flex-wrap gap-1.5">
                 {cols.map(col => {
-                  const isActive = selectedEnriched.status === col.id
+                  const isActive = selectedEnriched!.status === col.id
                   return (
                     <button
                       key={col.id}
-                      onClick={() => { moveCard(selectedEnriched.id, col.id) }}
+                      onClick={() => { moveCard(selectedEnriched!.id, col.id) }}
                       className={cn(
                         "px-2.5 h-6 rounded-full text-[10px] font-semibold transition-all duration-150 border",
                         isActive ? "text-white border-transparent" : "bg-card border-border hover:border-current"
@@ -1283,45 +1840,46 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                       <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0 mt-0.5">Fase</span>
                       <span
                         className="inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full"
-                        style={{ background: `${FASE_CORES[selectedEnriched.faseNum]}15`, color: FASE_CORES[selectedEnriched.faseNum] }}
+                        style={{ background: `${FASE_CORES[selectedEnriched!.faseNum]}15`, color: FASE_CORES[selectedEnriched!.faseNum] }}
                       >
-                        {selectedEnriched.faseNum}. {selectedEnriched.fase}
+                        {selectedEnriched!.faseNum}. {selectedEnriched!.fase}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0">Tipo</span>
                       <div className="flex items-center gap-1">
-                        {tipoIcon(selectedEnriched.tipo)}
-                        <span className="text-[11px]">{TIPO_LABEL[selectedEnriched.tipo]}</span>
+                        {tipoIcon(selectedEnriched!.tipo)}
+                        <span className="text-[11px]">{TIPO_LABEL[selectedEnriched!.tipo]}</span>
                       </div>
                     </div>
-                    {selectedEnriched.dataEntrega && (
+                    {selectedEnriched!.dataEntrega && (
                       <div className="flex items-center gap-2">
                         <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0">Prazo</span>
-                        <span className="text-[11px]">{selectedEnriched.dataEntrega}</span>
+                        <span className="text-[11px]">{selectedEnriched!.dataEntrega}</span>
                       </div>
                     )}
-                    {selectedEnriched.estado && (
+                    {selectedEnriched!.estado && (
                       <div className="flex items-center gap-2">
                         <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0">Estado</span>
                         {(() => {
                           const ec: Record<EstadoCard, { label: string; cls: string }> = {
-                            andamento: { label: "Em andamento", cls: "bg-blue-50 text-blue-700 border border-blue-200" },
-                            concluido: { label: "Concluído",    cls: "bg-green-50 text-green-700 border border-green-200" },
-                            cancelado: { label: "Cancelado",    cls: "bg-red-50 text-red-700 border border-red-200" },
-                            remarcado: { label: "Remarcado",    cls: "bg-amber-50 text-amber-700 border border-amber-200" },
+                            andamento:         { label: "Em andamento",           cls: "bg-blue-50 text-blue-700 border border-blue-200" },
+                            concluido:         { label: "Concluído",              cls: "bg-green-50 text-green-700 border border-green-200" },
+                            cancelado_cliente: { label: "Cancelado pelo Cliente", cls: "bg-red-50 text-red-700 border border-red-200" },
+                            cancelado_gonext:  { label: "Cancelado pela GoNext",  cls: "bg-red-50 text-red-700 border border-red-200" },
+                            remarcado:         { label: "Remarcado",              cls: "bg-amber-50 text-amber-700 border border-amber-200" },
                           }
-                          const cfg = ec[selectedEnriched.estado]
+                          const cfg = ec[selectedEnriched!.estado!]
                           return <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full", cfg.cls)}>{cfg.label}</span>
                         })()}
                       </div>
                     )}
                     {/* Responsáveis – sempre visível com acionável rápido */}
                     {(() => {
-                      const currentResps = selectedEnriched.responsaveis?.length > 0
-                        ? selectedEnriched.responsaveis
-                        : selectedEnriched.responsavel ? [selectedEnriched.responsavel] : []
-                      const available = USUARIOS_PLANO.filter(u => !currentResps.some(r => r.nome === u.nome))
+                      const currentResps = selectedEnriched!.responsaveis?.length > 0
+                        ? selectedEnriched!.responsaveis
+                        : selectedEnriched!.responsavel ? [selectedEnriched!.responsavel] : []
+                      const available = USUARIOS_PLANO.filter(u => !currentResps.some(r => r!.nome === u.nome))
                       return (
                         <div className="flex items-start gap-2">
                           <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground w-14 shrink-0 mt-1">Resp.</span>
@@ -1331,23 +1889,23 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                                 {currentResps.map((resp, ri) => (
                                   <span key={ri} className={cn(
                                     "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
-                                    resp.tipo === "cliente" ? "bg-orange-50 text-orange-700 border border-orange-200" : "bg-secondary text-muted-foreground"
+                                    resp!.tipo === "cliente" ? "bg-orange-50 text-orange-700 border border-orange-200" : "bg-secondary text-muted-foreground"
                                   )}>
-                                    <User size={9} /> {resp.nome}
-                                    {resp.tipo === "cliente" && <span className="text-[10px] opacity-60">· Cliente</span>}
+                                    <User size={9} /> {resp!.nome}
+                                    {resp!.tipo === "cliente" && <span className="text-[10px] opacity-60">· Cliente</span>}
                                     <button
                                       className="ml-0.5 opacity-40 hover:opacity-100 transition-opacity leading-none"
                                       onClick={() => {
-                                        if (isCronoCard(selectedEnriched.id)) {
-                                          const [, faseId, atividadeId] = selectedEnriched.id.split("::")
+                                        if (isCronoCard(selectedEnriched!.id)) {
+                                          const [, faseId, atividadeId] = selectedEnriched!.id.split("::")
                                           setCronogramaFases(prev => prev.map(f => f.id !== faseId ? f : ({
                                             ...f,
                                             atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, responsavel: undefined })
                                           })))
                                         } else {
-                                          setCards(prev => prev.map(c => c.id !== selectedEnriched.id ? c : {
+                                          setCards(prev => prev.map(c => c.id !== selectedEnriched!.id ? c : {
                                             ...c,
-                                            responsaveis: (c.responsaveis ?? []).filter(r => r.nome !== resp.nome)
+                                            responsaveis: (c.responsaveis ?? []).filter(r => r!.nome !== resp!.nome)
                                           }))
                                         }
                                       }}
@@ -1375,14 +1933,14 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                                   onClick={() => {
                                     const resp = parseResponsavel(panelRespInput)
                                     if (!resp) return
-                                    if (isCronoCard(selectedEnriched.id)) {
-                                      const [, faseId, atividadeId] = selectedEnriched.id.split("::")
+                                    if (isCronoCard(selectedEnriched!.id)) {
+                                      const [, faseId, atividadeId] = selectedEnriched!.id.split("::")
                                       setCronogramaFases(prev => prev.map(f => f.id !== faseId ? f : ({
                                         ...f,
                                         atividades: f.atividades.map(a => a.id !== atividadeId ? a : { ...a, responsavel: resp })
                                       })))
                                     } else {
-                                      setCards(prev => prev.map(c => c.id !== selectedEnriched.id ? c : {
+                                      setCards(prev => prev.map(c => c.id !== selectedEnriched!.id ? c : {
                                         ...c,
                                         responsaveis: [...(c.responsaveis ?? []), resp]
                                       }))
@@ -1401,16 +1959,57 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                     })()}
                   </div>
 
+                  {/* ── Consultor ── */}
+                  {!isCronoCard(selectedEnriched!.id) && (
+                    <div className="space-y-1.5 py-0.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Consultores</span>
+                        {selectedEnriched!.consultorEnvolvido && (
+                          <button
+                            className="flex items-center gap-1 text-[10px] font-medium text-[#534AB7] hover:underline shrink-0"
+                            onClick={() => {
+                              if (!selectedEnriched!.notificacaoConsultor || selectedEnriched!.notificacaoConsultor.status === "nao_enviado") {
+                                const now = new Date()
+                                const enviadoEm = now.toLocaleDateString("pt-BR") + " " + now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+                                setCards(prev => prev.map(c => c.id !== selectedEnriched!.id ? c : {
+                                  ...c,
+                                  notificacaoConsultor: { ...c.notificacaoConsultor!, status: "enviado", enviadoEm },
+                                }))
+                                toast({ title: "Consultores notificados", description: `Notificação sobre "${selectedEnriched!.titulo}" enviada.`, variant: "success" })
+                              }
+                            }}
+                          >
+                            {selectedEnriched!.notificacaoConsultor?.status === "enviado"
+                              ? <><Check size={9} className="text-green-600" /> <span className="text-green-600">Notificado</span></>
+                              : <><Send size={9} /> Notificar</>
+                            }
+                          </button>
+                        )}
+                      </div>
+                      {(selectedEnriched!.consultoresVinculados ?? []).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {(selectedEnriched!.consultoresVinculados ?? []).map(nome => (
+                            <span key={nome} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#534AB7]/10 text-[#534AB7] border border-[#534AB7]/20">
+                              {nome.split(" ")[0]} {nome.split(" ").slice(-1)[0]}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[10px] text-muted-foreground/50 italic">Nenhum consultor vinculado</p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Histórico de remarcações */}
-                  {((selectedEnriched.adendos && selectedEnriched.adendos.length > 0) ||
-                    (selectedEnriched.dataAlteracoes && selectedEnriched.dataAlteracoes.length > 0)) && (
+                  {(((selectedEnriched!.adendos ?? []).length > 0) ||
+                    ((selectedEnriched!.dataAlteracoes ?? []).length > 0)) && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2">
                         Histórico de Remarcações
                       </p>
                       <div className="space-y-1.5">
                         {/* Crono cards: adendos */}
-                        {(selectedEnriched.adendos ?? []).map((ad, i) => (
+                        {(selectedEnriched!.adendos ?? []).map((ad, i) => (
                           <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
                             <div className="flex items-center gap-1 font-semibold mb-0.5">
                               <Clock size={9} /> Remarcado em {ad.data}
@@ -1420,7 +2019,7 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                           </div>
                         ))}
                         {/* Cards normais: dataAlteracoes */}
-                        {(selectedEnriched.dataAlteracoes ?? []).map((alt, i) => (
+                        {(selectedEnriched!.dataAlteracoes ?? []).map((alt, i) => (
                           <div key={i} className="rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[10px] text-amber-800">
                             <div className="flex items-center gap-1 font-semibold mb-0.5">
                               <Clock size={9} /> Remarcado em {alt.data}
@@ -1433,18 +2032,18 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                     </div>
                   )}
 
-                  {selectedEnriched.descricao && (
+                  {selectedEnriched!.descricao && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-1.5">Descrição</p>
-                      <p className="text-xs text-muted-foreground leading-relaxed">{selectedEnriched.descricao}</p>
+                      <p className="text-xs text-muted-foreground leading-relaxed">{selectedEnriched!.descricao}</p>
                     </div>
                   )}
 
-                  {selectedEnriched.assinantes && selectedEnriched.assinantes.length > 0 && (
+                  {(selectedEnriched!.assinantes?.length ?? 0) > 0 && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground mb-2.5">Signatários</p>
                       <div className="space-y-2">
-                        {selectedEnriched.assinantes.map((a, i) => (
+                        {(selectedEnriched!.assinantes ?? []).map((a, i) => (
                           <div key={i} className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center shrink-0">
@@ -1489,7 +2088,7 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
               {/* ── Documentos ────────────────────────────────────── */}
               {panelTab === "documentos" && (
                 <div className="p-4 space-y-2">
-                  {selectedEnriched.documentos.length === 0 && (
+                  {selectedEnriched!.documentos.length === 0 && (
                     <div className="py-8 text-center">
                       <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center mx-auto mb-2.5">
                         <Paperclip size={16} className="text-muted-foreground" />
@@ -1497,7 +2096,7 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                       <p className="text-xs text-muted-foreground">Nenhum documento anexado</p>
                     </div>
                   )}
-                  {selectedEnriched.documentos.map(d => (
+                  {selectedEnriched!.documentos.map(d => (
                     <div key={d.id} className="flex items-center gap-2.5 rounded-lg border border-border p-2.5 group hover:bg-accent/20 transition-colors">
                       <div className="w-8 h-8 rounded-lg bg-[#E6F1FB] flex items-center justify-center shrink-0">
                         <FileText size={13} className="text-[#185FA5]" />
@@ -1516,9 +2115,9 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                     variant="outline"
                     className="w-full mt-1"
                     onClick={() => {
-                      const nome = `Documento_${selectedEnriched.documentos.length + 1}.pdf`
-                      updateAnyCard(selectedEnriched.id, {
-                        documentos: [...selectedEnriched.documentos, {
+                      const nome = `Documento_${selectedEnriched!.documentos.length + 1}.pdf`
+                      updateAnyCard(selectedEnriched!.id, {
+                        documentos: [...selectedEnriched!.documentos, {
                           id: Math.random().toString(36).slice(2),
                           nome, data: new Date().toLocaleDateString("pt-BR"),
                         }],
@@ -1534,10 +2133,10 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
               {/* ── Comentários ───────────────────────────────────── */}
               {panelTab === "comentarios" && (
                 <div className="p-4 space-y-3">
-                  {selectedEnriched.comentarios.length === 0 && (
+                  {selectedEnriched!.comentarios.length === 0 && (
                     <p className="text-xs text-muted-foreground py-4 text-center">Nenhum comentário ainda</p>
                   )}
-                  {selectedEnriched.comentarios.map(c => (
+                  {selectedEnriched!.comentarios.map(c => (
                     <div key={c.id} className="space-y-1.5">
                       <div className="flex items-center gap-1.5">
                         <div className="w-5 h-5 rounded-full bg-[#EEEDFE] flex items-center justify-center shrink-0">
@@ -1564,8 +2163,8 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                       className="w-full"
                       disabled={!novoComentario.trim()}
                       onClick={() => {
-                        updateAnyCard(selectedEnriched.id, {
-                          comentarios: [...selectedEnriched.comentarios, {
+                        updateAnyCard(selectedEnriched!.id, {
+                          comentarios: [...selectedEnriched!.comentarios, {
                             id: Math.random().toString(36).slice(2),
                             autor: "Helena Costa",
                             texto: novoComentario.trim(),
@@ -1584,27 +2183,27 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
               {/* ── Subtarefas ─────────────────────────────────────── */}
               {panelTab === "subtarefas" && (
                 <div className="p-4 space-y-2.5">
-                  {selectedEnriched.subtarefas.length > 0 && (
+                  {selectedEnriched!.subtarefas.length > 0 && (
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[10px] text-muted-foreground">
-                        {selectedEnriched.subtarefas.filter(s => s.concluida).length}/{selectedEnriched.subtarefas.length} concluídas
+                        {selectedEnriched!.subtarefas.filter(s => s.concluida).length}/{selectedEnriched!.subtarefas.length} concluídas
                       </span>
                       <div className="h-1.5 w-24 rounded-full bg-secondary overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#3B7A14] transition-all"
-                          style={{ width: `${(selectedEnriched.subtarefas.filter(s => s.concluida).length / selectedEnriched.subtarefas.length) * 100}%` }}
+                          style={{ width: `${(selectedEnriched!.subtarefas.filter(s => s.concluida).length / selectedEnriched!.subtarefas.length) * 100}%` }}
                         />
                       </div>
                     </div>
                   )}
-                  {selectedEnriched.subtarefas.length === 0 && (
+                  {selectedEnriched!.subtarefas.length === 0 && (
                     <p className="text-xs text-muted-foreground py-4 text-center">Nenhuma subtarefa ainda</p>
                   )}
-                  {selectedEnriched.subtarefas.map(s => (
+                  {selectedEnriched!.subtarefas.map(s => (
                     <div key={s.id} className="flex items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 group hover:bg-accent/20 transition-colors">
                       <button
-                        onClick={() => updateAnyCard(selectedEnriched.id, {
-                          subtarefas: selectedEnriched.subtarefas.map(st => st.id === s.id ? { ...st, concluida: !st.concluida } : st),
+                        onClick={() => updateAnyCard(selectedEnriched!.id, {
+                          subtarefas: selectedEnriched!.subtarefas.map(st => st.id === s.id ? { ...st, concluida: !st.concluida } : st),
                         })}
                         className={cn(
                           "w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-all",
@@ -1617,8 +2216,8 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                         {s.nome}
                       </span>
                       <button
-                        onClick={() => updateAnyCard(selectedEnriched.id, {
-                          subtarefas: selectedEnriched.subtarefas.filter(st => st.id !== s.id),
+                        onClick={() => updateAnyCard(selectedEnriched!.id, {
+                          subtarefas: selectedEnriched!.subtarefas.filter(st => st.id !== s.id),
                         })}
                         className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-danger transition-all"
                       >
@@ -1634,8 +2233,8 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                       className="h-8 text-xs flex-1"
                       onKeyDown={e => {
                         if (e.key === "Enter" && novaSubtarefa.trim()) {
-                          updateAnyCard(selectedEnriched.id, {
-                            subtarefas: [...selectedEnriched.subtarefas, {
+                          updateAnyCard(selectedEnriched!.id, {
+                            subtarefas: [...selectedEnriched!.subtarefas, {
                               id: Math.random().toString(36).slice(2),
                               nome: novaSubtarefa.trim(),
                               concluida: false,
@@ -1649,8 +2248,8 @@ export function KanbanPlano({ initialCardId }: { initialCardId?: string | null }
                       size="sm"
                       disabled={!novaSubtarefa.trim()}
                       onClick={() => {
-                        updateAnyCard(selectedEnriched.id, {
-                          subtarefas: [...selectedEnriched.subtarefas, {
+                        updateAnyCard(selectedEnriched!.id, {
+                          subtarefas: [...selectedEnriched!.subtarefas, {
                             id: Math.random().toString(36).slice(2),
                             nome: novaSubtarefa.trim(),
                             concluida: false,

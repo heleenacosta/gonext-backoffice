@@ -30,6 +30,14 @@ import type { Reuniao, ReuniaoTipo, ReuniaoRemarcacao } from "./_data"
 import { useKanban, parseResponsavel, USUARIOS_PLANO } from "./_kanban-context"
 import type { KanbanCard } from "./_kanban-context"
 
+const FILTROS_REUNIAO = [
+  { id: "canceladas",  label: "Canceladas" },
+  { id: "remarcadas",  label: "Remarcadas" },
+  { id: "presenciais", label: "Presenciais" },
+  { id: "online",      label: "Online" },
+  { id: "visitas",     label: "Visitas técnicas" },
+] as const
+
 function RemarcarForm({
   inicio, fim, onCancel, onConfirm,
 }: {
@@ -199,6 +207,7 @@ export function CronogramaTab() {
       status: "agendada", tipo: rdTipo,
       atividadeVinculadaId: rdAtividade || undefined,
       remarcacoes: [],
+      materiais: [],
     }
     if (reuniaoDialogEditIdx !== null) {
       setReunioesState(prev => prev.map((r, i) => i !== reuniaoDialogEditIdx ? r : {
@@ -256,6 +265,23 @@ export function CronogramaTab() {
 
   // alias para manter compatibilidade com botão "Nova reunião"
   const addReuniao = openNovaReuniaoDialog
+
+  // ── Filtros de reuniões ──────────────────────────────────────────
+  const [reunioFiltros, setReuniaoFiltros] = useState<string[]>([])
+  const toggleFiltro = (f: string) =>
+    setReuniaoFiltros(prev => prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f])
+  const reunioesFiltradas = reunioFiltros.length === 0
+    ? reunioesState
+    : reunioesState.filter(r =>
+        reunioFiltros.some(f => {
+          if (f === "canceladas")  return r.status === "cancelada"
+          if (f === "remarcadas")  return r.remarcacoes.length > 0
+          if (f === "presenciais") return r.tipo === "presencial"
+          if (f === "online")      return r.tipo === "online"
+          if (f === "visitas")     return r.tipo === "visita"
+          return false
+        })
+      )
 
   const googleCalendarUrl = (r: Reuniao) =>
     `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(r.titulo)}&details=${encodeURIComponent(`Participantes: ${r.participantes.join(", ")}`)}`
@@ -816,13 +842,51 @@ export function CronogramaTab() {
           </button>
         </div>
 
+        {/* Filtros */}
+        {reunioesState.length > 0 && (
+          <div className="px-5 py-2.5 flex flex-wrap items-center gap-1.5 border-b border-border/60 bg-muted/20">
+            <span className="text-[10px] text-muted-foreground font-medium shrink-0">Filtrar:</span>
+            {FILTROS_REUNIAO.map(f => (
+              <button
+                key={f.id}
+                onClick={() => toggleFiltro(f.id)}
+                className={cn(
+                  "text-[10px] font-medium px-2 py-0.5 rounded-full border transition-colors",
+                  reunioFiltros.includes(f.id)
+                    ? "bg-[#534AB7] border-[#534AB7] text-white"
+                    : "border-border text-muted-foreground hover:border-[#534AB7]/40 hover:text-[#534AB7]"
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+            {reunioFiltros.length > 0 && (
+              <button
+                onClick={() => setReuniaoFiltros([])}
+                className="text-[10px] text-muted-foreground hover:text-foreground underline ml-1"
+              >
+                Limpar
+              </button>
+            )}
+          </div>
+        )}
+
         {reunioesState.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <p className="text-xs text-muted-foreground">Nenhuma reunião cadastrada.</p>
           </div>
+        ) : reunioesFiltradas.length === 0 ? (
+          <div className="px-5 py-8 text-center">
+            <p className="text-xs text-muted-foreground">Nenhuma reunião corresponde aos filtros selecionados.</p>
+            <button onClick={() => setReuniaoFiltros([])} className="text-xs text-[#534AB7] font-medium mt-1 hover:underline">
+              Limpar filtros
+            </button>
+          </div>
         ) : (
           <div className="divide-y divide-border">
-            {reunioesState.map((r, i) => {
+            {reunioesFiltradas.map((r, i) => {
+              // Map back to original index for state updates
+              const originalIdx = reunioesState.indexOf(r)
               const isCancelada = r.status === "cancelada"
               const isRealizada = r.status === "realizada"
 
@@ -883,7 +947,7 @@ export function CronogramaTab() {
                         <>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <button onClick={() => openRemarcar(i)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-amber-50 hover:text-amber-700 transition-colors">
+                              <button onClick={() => openRemarcar(originalIdx)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-amber-50 hover:text-amber-700 transition-colors">
                                 <Clock size={13} />
                               </button>
                             </TooltipTrigger>
@@ -892,7 +956,7 @@ export function CronogramaTab() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <button
-                                onClick={() => { setCancelarIdx(i); setClMotivo(""); setClResponsavel("cliente") }}
+                                onClick={() => { setCancelarIdx(originalIdx); setClMotivo(""); setClResponsavel("cliente") }}
                                 className="p-1.5 rounded-lg text-muted-foreground hover:bg-danger-bg hover:text-danger transition-colors"
                               >
                                 <XCircle size={13} />
@@ -906,7 +970,7 @@ export function CronogramaTab() {
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
-                              onClick={() => { updateReuniao(i, { documento: prompt("Link da gravação / transcrição / ata:") ?? undefined }) }}
+                              onClick={() => { updateReuniao(originalIdx, { documento: prompt("Link da gravação / transcrição / ata:") ?? undefined }) }}
                               className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary transition-colors"
                             >
                               <Paperclip size={13} />
@@ -917,7 +981,7 @@ export function CronogramaTab() {
                       )}
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button onClick={() => openEditReuniaoDialog(i)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-[#EEEDFE] hover:text-[#534AB7] transition-colors">
+                          <button onClick={() => openEditReuniaoDialog(originalIdx)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-[#EEEDFE] hover:text-[#534AB7] transition-colors">
                             <Pencil size={13} />
                           </button>
                         </TooltipTrigger>
@@ -925,7 +989,7 @@ export function CronogramaTab() {
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button onClick={() => removeReuniao(i)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-danger-bg hover:text-danger transition-colors">
+                          <button onClick={() => removeReuniao(originalIdx)} className="p-1.5 rounded-lg text-muted-foreground hover:bg-danger-bg hover:text-danger transition-colors">
                             <Trash2 size={13} />
                           </button>
                         </TooltipTrigger>
@@ -1013,7 +1077,7 @@ export function CronogramaTab() {
                       {r.notificado ? (
                         <Badge variant="green" className="text-[10px]"><Bell size={10} /> Participantes notificados</Badge>
                       ) : r.participantes.length > 0 ? (
-                        <button onClick={() => updateReuniao(i, { notificado: true })}
+                        <button onClick={() => updateReuniao(originalIdx, { notificado: true })}
                           className="flex items-center gap-1 text-[10px] font-semibold text-[#534AB7] hover:underline">
                           <Bell size={11} /> Notificar participantes
                         </button>

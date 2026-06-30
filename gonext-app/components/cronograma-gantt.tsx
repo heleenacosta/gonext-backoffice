@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useRef } from "react"
 import type { CSSProperties } from "react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/sheet"
 import {
   Calendar, Video, FileText, ExternalLink,
-  FileSpreadsheet, Presentation, Link as LinkIcon,
+  FileSpreadsheet, Presentation, Link as LinkIcon, Download,
 } from "lucide-react"
 import type { Fase } from "@/lib/cronograma"
 
@@ -403,6 +403,58 @@ type PhaseStats = { faseNum: number; nome: string; total: number; concluido: num
 // ── Componente principal ─────────────────────────────────────────
 export function CronogramaGantt({ title = "Cronograma do Projeto", phaseStats }: { fases?: Fase[]; title?: string; phaseStats?: PhaseStats[] }) {
   const [sel, setSel] = useState<Selecionado | null>(null)
+  const ganttContentRef = useRef<HTMLDivElement>(null)
+
+  async function handleExportPng() {
+    if (!ganttContentRef.current) return
+    try {
+      const { default: html2canvas } = await import("html2canvas")
+      const canvas = await html2canvas(ganttContentRef.current, {
+        backgroundColor: "#ffffff",
+        scale: 2,
+        useCORS: true,
+        logging: false,
+      })
+      const link = document.createElement("a")
+      link.download = "cronograma-projeto.png"
+      link.href = canvas.toDataURL("image/png")
+      link.click()
+    } catch (e) {
+      console.error("Erro ao exportar PNG:", e)
+    }
+  }
+
+  async function handleExportExcel() {
+    try {
+      const XLSX = await import("xlsx")
+      const cronRows: (string | number)[][] = [
+        ["Fase", "Atividade", "Status", "Início", "Fim"],
+      ]
+      PLANO.forEach(fase => {
+        fase.atividades.forEach(ativ => {
+          ativ.segs.forEach(seg => {
+            const deLabel  = ALL_MONTHS[Math.floor(seg.de)]  ?? `M${Math.floor(seg.de)}`
+            const ateLabel = ALL_MONTHS[Math.min(Math.floor(seg.ate), ALL_MONTHS.length - 1)] ?? `M${Math.floor(seg.ate)}`
+            cronRows.push([fase.nome, ativ.nome, SEG_LABEL[seg.tipo], deLabel, ateLabel])
+          })
+        })
+      })
+      const reuRows: string[][] = [["Fase", "Atividade", "Data", "Descrição", "Link da Gravação"]]
+      PLANO.forEach(fase => {
+        fase.atividades.forEach(ativ => {
+          ;(ativ.reunioes ?? []).forEach(r => {
+            reuRows.push([fase.nome, ativ.nome, r.data, r.descricao ?? "", r.gravacao ?? ""])
+          })
+        })
+      })
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cronRows), "Cronograma")
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(reuRows), "Reuniões")
+      XLSX.writeFile(wb, "cronograma-projeto.xlsx")
+    } catch (e) {
+      console.error("Erro ao exportar planilha:", e)
+    }
+  }
 
   // Mapeamento faseNum (1-5) → índice PLANO (0-3) pelo número na string "N) ..."
   const getPhaseStatsForPlano = (faseNome: string): PhaseStats | undefined => {
@@ -418,11 +470,27 @@ export function CronogramaGantt({ title = "Cronograma do Projeto", phaseStats }:
       <Card className="overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
           <p className="text-sm font-semibold">{title}</p>
-          <span className="text-xs text-muted-foreground">2025 – 2026</span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleExportPng}
+              className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground border border-border rounded-md px-2 py-1 hover:bg-secondary/50 transition-colors"
+              title="Exportar imagem PNG do gráfico"
+            >
+              <Download size={11} /> PNG
+            </button>
+            <button
+              onClick={handleExportExcel}
+              className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground border border-border rounded-md px-2 py-1 hover:bg-secondary/50 transition-colors"
+              title="Exportar dados em planilha Excel"
+            >
+              <FileSpreadsheet size={11} /> Planilha
+            </button>
+            <span className="text-xs text-muted-foreground">2025 – 2026</span>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
-          <div style={{ minWidth: 700 }}>
+          <div style={{ minWidth: 700 }} ref={ganttContentRef}>
 
             {/* Header */}
             <div className="flex border-b border-gray-300 bg-gray-50 text-[10px] font-medium text-gray-600 select-none">

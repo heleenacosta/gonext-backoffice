@@ -1,23 +1,29 @@
 "use client"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Topbar } from "@/components/layout/topbar"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
 import { GaugeChart } from "@/components/charts/gauge-chart"
 import { GanttChart } from "@/components/charts/gantt-chart"
 import { AtividadePanel } from "@/components/cronograma/atividade-panel"
 import { NotificationBell, type Notificacao } from "@/components/notifications/notification-bell"
 import { nivelFromScore } from "@/lib/governanca"
 import {
-  ArrowUpRight, ChevronRight,
+  ChevronRight,
   Calendar, CalendarDays, Users, BookOpen, Clock, TrendingUp, CalendarClock,
   Mic, FileText, ExternalLink, Sparkles, GraduationCap, Video,
-  MapPin, AlertCircle, Activity,
+  MapPin, AlertCircle, Activity, CheckCircle2, MessageSquare, Paperclip,
+  Send, ChevronDown, X, User, PenLine,
 } from "lucide-react"
 import {
   GANTT_CRONOGRAMA, MESES, ANO_BOUNDARIES, HOJE_IDX, HISTORICO_ATIVIDADES,
 } from "@/lib/cronograma-cliente"
+import {
+  getAtividadesCliente, subscribe, updateAtividadeStatus, addComentario,
+  type AtividadeCliente, type AtividadeClienteStatus,
+} from "@/lib/atividades-cliente-store"
 
 // ── Dados: Governança ──────────────────────────────────────────────
 const nivelGeral = 64
@@ -153,6 +159,366 @@ const TIPO_RECURSO = {
     border: "border-green-200",
     cta: "Assistir",
   },
+}
+
+// ── Minhas Atividades ──────────────────────────────────────────────
+
+const STATUS_CONFIG: Record<AtividadeClienteStatus, {
+  label: string
+  textColor: string
+  bgColor: string
+  borderColor: string
+  accentColor: string   // left-border strip color (CSS hex)
+  dotColor: string
+}> = {
+  nova:               { label: "Nova",          textColor: "text-[#534AB7]", bgColor: "bg-[#F3F2FD]", borderColor: "border-[#D4D0F7]", accentColor: "#534AB7", dotColor: "bg-[#534AB7]" },
+  em_andamento:       { label: "Em andamento",  textColor: "text-[#003D66]", bgColor: "bg-[#E8F2FA]", borderColor: "border-[#B4D4ED]", accentColor: "#003D66", dotColor: "bg-[#003D66]" },
+  aguardando_cliente: { label: "Aguarda você",  textColor: "text-amber-700", bgColor: "bg-amber-50",  borderColor: "border-amber-200", accentColor: "#D97706", dotColor: "bg-amber-500" },
+  concluida:          { label: "Concluída",      textColor: "text-[#0F6E56]", bgColor: "bg-[#EAF5F2]", borderColor: "border-[#A8D8CC]", accentColor: "#0F6E56", dotColor: "bg-[#0F6E56]" },
+  cancelada:          { label: "Cancelada",      textColor: "text-gray-400",  bgColor: "bg-gray-50",   borderColor: "border-gray-200",  accentColor: "#D1D5DB", dotColor: "bg-gray-300" },
+}
+
+const TIPO_META: Record<string, { icon: React.ReactNode; label: string; iconBg: string }> = {
+  assinatura: { icon: <PenLine size={13} />,     label: "Assinatura",  iconBg: "text-[#534AB7] bg-[#EEEDFE]" },
+  ata:        { icon: <FileText size={13} />,    label: "Ata",         iconBg: "text-[#003D66] bg-[#E0EBF5]" },
+  documento:  { icon: <FileText size={13} />,    label: "Documento",   iconBg: "text-gray-500 bg-gray-100" },
+  atividade:  { icon: <CheckCircle2 size={13} />, label: "Atividade",  iconBg: "text-[#0F6E56] bg-[#E6F3EF]" },
+}
+
+function urgenciaPrazo(dataEntrega?: string): "urgente" | "proximo" | "ok" | null {
+  if (!dataEntrega) return null
+  const [d, m, y] = dataEntrega.split("/").map(Number)
+  const prazo = new Date(y, m - 1, d)
+  const hoje = new Date()
+  const diff = Math.ceil((prazo.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24))
+  if (diff <= 3)  return "urgente"
+  if (diff <= 10) return "proximo"
+  return "ok"
+}
+
+function AtividadeCard({ atividade, onUpdate }: {
+  atividade: AtividadeCliente
+  onUpdate: () => void
+}) {
+  const [expanded, setExpanded] = useState(atividade.status === "nova")
+  const [comentando, setComentando] = useState(false)
+  const [textoComentario, setTextoComentario] = useState("")
+
+  const cfg = STATUS_CONFIG[atividade.status]
+  const tipoMeta = TIPO_META[atividade.tipo] ?? TIPO_META.atividade
+  const urg = urgenciaPrazo(atividade.dataEntrega)
+  const isActive = atividade.status !== "concluida" && atividade.status !== "cancelada"
+  const isNova = atividade.status === "nova"
+
+  function handleConcluir() {
+    updateAtividadeStatus(atividade.id, "concluida")
+    onUpdate()
+  }
+
+  function handleEnviarComentario() {
+    if (!textoComentario.trim()) return
+    addComentario(atividade.id, textoComentario.trim(), "Você")
+    setTextoComentario("")
+    setComentando(false)
+    onUpdate()
+  }
+
+  return (
+    <div
+      className={`rounded-xl border overflow-hidden transition-all duration-200 ${
+        isNova
+          ? "border-[#534AB7]/25 shadow-[0_2px_12px_rgba(83,74,183,0.08)]"
+          : atividade.status === "concluida"
+          ? "border-gray-100 opacity-75"
+          : "border-border hover:border-gray-300 hover:shadow-sm"
+      }`}
+    >
+      {/* ── Colored left accent strip ── */}
+      <div className="flex">
+        <div
+          className="w-[3px] shrink-0 rounded-l-xl"
+          style={{ background: cfg.accentColor }}
+        />
+
+        <div className="flex-1 min-w-0">
+          {/* ── Header ── */}
+          <div
+            className={`flex items-center gap-3 px-4 py-3.5 cursor-pointer select-none transition-colors ${
+              isNova ? "bg-[#F8F7FE]" : expanded ? "bg-white" : "bg-white hover:bg-gray-50/80"
+            }`}
+            onClick={() => setExpanded(v => !v)}
+          >
+            {/* Tipo icon badge */}
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tipoMeta.iconBg}`}>
+              {tipoMeta.icon}
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                {isNova && (
+                  <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full bg-[#534AB7] text-white tracking-wide uppercase">
+                    Nova
+                  </span>
+                )}
+                <p className={`text-[13px] font-semibold leading-snug truncate ${atividade.status === "concluida" ? "line-through text-muted-foreground" : "text-gray-900"}`}>
+                  {atividade.titulo}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] text-muted-foreground">{atividade.fase}</span>
+                {atividade.dataEntrega && (
+                  <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                    urg === "urgente" ? "text-red-600" : urg === "proximo" ? "text-amber-600" : "text-gray-400"
+                  }`}>
+                    <span className="text-gray-300">·</span>
+                    <Calendar size={9} />
+                    {atividade.dataEntrega}
+                    {urg === "urgente" && <span className="ml-0.5 px-1 py-px text-[9px] font-bold rounded bg-red-100 text-red-600 uppercase tracking-wide">Urgente</span>}
+                    {urg === "proximo" && <span className="ml-0.5 px-1 py-px text-[9px] font-bold rounded bg-amber-100 text-amber-600 uppercase tracking-wide">Próximo</span>}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Status pill + chevron */}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-1 rounded-full border ${cfg.textColor} ${cfg.bgColor} ${cfg.borderColor}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotColor}`} />
+                {cfg.label}
+              </span>
+              <ChevronDown
+                size={14}
+                className={`text-gray-400 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+              />
+            </div>
+          </div>
+
+          {/* ── Expanded body ── */}
+          {expanded && (
+            <div className={`border-t px-4 py-4 space-y-4 ${isNova ? "border-[#534AB7]/10 bg-[#FAFAFE]" : "border-gray-100 bg-gray-50/50"}`}>
+
+              {/* Ação necessária — destaque visual */}
+              {atividade.acaoNecessaria && isActive && (
+                <div className="relative flex items-start gap-3 rounded-lg border border-[#534AB7]/15 bg-white px-4 py-3 overflow-hidden">
+                  <div className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-lg bg-[#534AB7]" />
+                  <AlertCircle size={14} className="text-[#534AB7] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[10px] font-bold text-[#534AB7] uppercase tracking-widest mb-1">O que fazer</p>
+                    <p className="text-[13px] text-gray-800 leading-relaxed">{atividade.acaoNecessaria}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Meta: responsável + backoffice + data */}
+              <div className="flex items-center gap-1 flex-wrap">
+                <div className="inline-flex items-center gap-1.5 text-[11px] bg-white border border-gray-200 rounded-full px-2.5 py-1">
+                  <User size={10} className="text-gray-400" />
+                  <span className="text-gray-500">Para</span>
+                  <span className="font-semibold text-gray-700">{atividade.clienteNome}</span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] bg-white border border-gray-200 rounded-full px-2.5 py-1">
+                  <Send size={10} className="text-gray-400" />
+                  <span className="text-gray-500">De</span>
+                  <span className="font-semibold text-gray-700">{atividade.backofficeNome}</span>
+                </div>
+                {atividade.notificadoEm && (
+                  <span className="text-[10px] text-gray-400 px-1">{atividade.notificadoEm}</span>
+                )}
+              </div>
+
+              {/* Documentos */}
+              {atividade.documentos.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                    Documentos · {atividade.documentos.length}
+                  </p>
+                  <div className="space-y-1.5">
+                    {atividade.documentos.map(doc => (
+                      <div
+                        key={doc.id}
+                        className="group flex items-center gap-2.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 hover:border-[#534AB7]/30 hover:bg-[#F8F7FE] transition-all cursor-pointer"
+                      >
+                        <div className="w-6 h-6 rounded bg-gray-100 group-hover:bg-[#EEEDFE] flex items-center justify-center shrink-0 transition-colors">
+                          <Paperclip size={10} className="text-gray-500 group-hover:text-[#534AB7]" />
+                        </div>
+                        <span className="flex-1 text-[12px] font-medium text-gray-700 truncate">{doc.nome}</span>
+                        <span className="text-[10px] text-gray-400 shrink-0">{doc.adicionadoEm}</span>
+                        <ExternalLink size={10} className="text-gray-300 group-hover:text-[#534AB7] shrink-0 transition-colors" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Comentários */}
+              {atividade.comentarios.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                    Comentários · {atividade.comentarios.length}
+                  </p>
+                  <div className="space-y-2">
+                    {atividade.comentarios.map((c, i) => (
+                      <div key={i} className="bg-white rounded-lg border border-gray-200 px-3 py-2.5">
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-2">
+                            <div className="w-5 h-5 rounded-full bg-[#EEEDFE] flex items-center justify-center">
+                              <span className="text-[8px] font-bold text-[#534AB7]">{c.autor[0]}</span>
+                            </div>
+                            <span className="text-[11px] font-semibold text-gray-700">{c.autor}</span>
+                          </div>
+                          <span className="text-[10px] text-gray-400">{c.data}</span>
+                        </div>
+                        <p className="text-[12px] text-gray-600 leading-relaxed pl-7">{c.texto}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Deixar comentário / CTAs */}
+              {isActive && (
+                comentando ? (
+                  <div className="space-y-2">
+                    <textarea
+                      autoFocus
+                      value={textoComentario}
+                      onChange={e => setTextoComentario(e.target.value)}
+                      placeholder="Escreva seu comentário..."
+                      rows={3}
+                      className="w-full text-[12px] rounded-lg border border-gray-200 bg-white px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-[#534AB7]/20 focus:border-[#534AB7]/40 transition-all placeholder:text-gray-400"
+                    />
+                    <div className="flex items-center gap-2 justify-end">
+                      <button
+                        onClick={() => setComentando(false)}
+                        className="text-[12px] font-medium text-gray-500 hover:text-gray-700 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        onClick={handleEnviarComentario}
+                        disabled={!textoComentario.trim()}
+                        className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-white bg-[#534AB7] hover:bg-[#4840a0] disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        <Send size={11} /> Enviar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                    <button
+                      onClick={handleConcluir}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-[#0F6E56] hover:bg-[#0a5742] rounded-lg px-3 py-2 transition-colors"
+                    >
+                      <CheckCircle2 size={13} /> Marcar como concluída
+                    </button>
+                    <button
+                      onClick={() => setComentando(true)}
+                      className="inline-flex items-center gap-1.5 text-[12px] font-medium text-gray-600 hover:text-gray-900 border border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50 rounded-lg px-3 py-2 transition-colors"
+                    >
+                      <MessageSquare size={13} /> Comentar
+                    </button>
+                  </div>
+                )
+              )}
+
+              {/* Concluída state */}
+              {atividade.status === "concluida" && (
+                <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                  <div className="w-5 h-5 rounded-full bg-[#E6F3EF] flex items-center justify-center">
+                    <CheckCircle2 size={11} className="text-[#0F6E56]" />
+                  </div>
+                  <span className="text-[12px] font-medium text-[#0F6E56]">
+                    Concluída{atividade.concluidaEm ? ` em ${atividade.concluidaEm}` : ""}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MinhasAtividades() {
+  const [atividades, setAtividades] = useState<AtividadeCliente[]>(getAtividadesCliente)
+  const [filtro, setFiltro] = useState<"todas" | "pendentes" | "concluidas">("pendentes")
+
+  useEffect(() => subscribe(() => setAtividades(getAtividadesCliente())), [])
+
+  const novas     = atividades.filter(a => a.status === "nova").length
+  const pendentes = atividades.filter(a => a.status !== "concluida" && a.status !== "cancelada")
+  const concluidas = atividades.filter(a => a.status === "concluida")
+  const exibir    = filtro === "todas" ? atividades : filtro === "concluidas" ? concluidas : pendentes
+
+  if (atividades.length === 0) return null
+
+  return (
+    <div className="rounded-2xl border border-gray-200 overflow-hidden shadow-sm bg-white">
+      {/* ── Section header ── */}
+      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          {/* Icon cluster */}
+          <div className="relative w-9 h-9 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#534AB7] flex items-center justify-center shadow-sm shadow-[#534AB7]/30">
+              <Activity size={16} className="text-white" />
+            </div>
+            {novas > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 border-2 border-white flex items-center justify-center text-[8px] font-bold text-white">
+                {novas}
+              </span>
+            )}
+          </div>
+
+          <div>
+            <p className="text-[13px] font-bold text-gray-900 tracking-tight">Minhas Atividades</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              {pendentes.length} pendente{pendentes.length !== 1 ? "s" : ""}
+              {concluidas.length > 0 && ` · ${concluidas.length} concluída${concluidas.length !== 1 ? "s" : ""}`}
+            </p>
+          </div>
+        </div>
+
+        {/* Segmented filter */}
+        <div className="flex items-center p-0.5 rounded-lg bg-gray-100/80 gap-0.5">
+          {(["pendentes", "todas", "concluidas"] as const).map(f => (
+            <button
+              key={f}
+              onClick={() => setFiltro(f)}
+              className={`text-[11px] font-medium px-3 py-1.5 rounded-md transition-all ${
+                filtro === f
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              {f === "pendentes" ? "Pendentes" : f === "concluidas" ? "Concluídas" : "Todas"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Activity list ── */}
+      <div className="p-4 space-y-2.5">
+        {exibir.length === 0 ? (
+          <div className="py-10 text-center">
+            <div className="w-10 h-10 rounded-full bg-[#E6F3EF] flex items-center justify-center mx-auto mb-3">
+              <CheckCircle2 size={18} className="text-[#0F6E56]" />
+            </div>
+            <p className="text-[13px] font-semibold text-gray-700">Tudo em dia!</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">Nenhuma atividade pendente no momento.</p>
+          </div>
+        ) : (
+          exibir.map(a => (
+            <AtividadeCard
+              key={a.id}
+              atividade={a}
+              onUpdate={() => setAtividades(getAtividadesCliente())}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  )
 }
 
 function RecursosSection({ nivelAtual, proxNivel }: { nivelAtual: string; proxNivel: string }) {
@@ -294,6 +660,9 @@ export default function ClienteDashboardPage() {
         </div>
 
         <div className="p-5 space-y-5">
+
+          {/* ── Minhas Atividades ─────────────────────────────── */}
+          <MinhasAtividades />
 
           {/* ── Agenda, Atenção & PDI ──────────────────────────── */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

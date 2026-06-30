@@ -29,6 +29,28 @@ export const empresasData: Record<string, {
   "11": { nome: "CNH Industrial Brasil", setor: "Indústria", consultor: "Ricardo Oliveira", inicio: "01/01/2025", fim: "31/12/2026", score: 67, tipo: "multi-unidade" },
 }
 
+// ── Consultor ─────────────────────────────────────────────────────────
+export type NotificacaoConsultor = {
+  canais: ("email" | "whatsapp")[]
+  status: "nao_enviado" | "enviado" | "visualizado"
+  enviadoEm?: string
+}
+
+export type MaterialReuniao = {
+  id: string
+  nome: string
+  tamanho: string
+  adicionadoEm: string
+  notificado: boolean
+}
+
+export const CONSULTORES_INFO: Record<string, { email: string; whatsapp: string; cargo: string }> = {
+  "Helena Costa":     { email: "helena.costa@gonext.com.br",     whatsapp: "(11) 99999-0000", cargo: "Consultora Sênior de Governança" },
+  "Lucas Mendes":     { email: "lucas.mendes@gonext.com.br",     whatsapp: "(11) 98888-1111", cargo: "Consultor de Governança" },
+  "Ana Paula Silva":  { email: "ana.silva@gonext.com.br",        whatsapp: "(11) 97777-2222", cargo: "Consultora de Governança" },
+  "Ricardo Oliveira": { email: "ricardo.oliveira@gonext.com.br", whatsapp: "(11) 96666-3333", cargo: "Consultor Sênior de Governança" },
+}
+
 // ── Reuniões ─────────────────────────────────────────────────────────
 export type ReuniaoTipo = "online" | "presencial" | "visita"
 export type ReuniaoStatus = "agendada" | "realizada" | "cancelada"
@@ -44,13 +66,51 @@ export type Reuniao = {
   status: ReuniaoStatus; tipo: ReuniaoTipo; atividadeVinculadaId?: string
   calendario?: "google" | "microsoft"; notificado?: boolean; documento?: string
   cancelamento?: ReuniaoCancelamento; remarcacoes: ReuniaoRemarcacao[]
+  materiais: MaterialReuniao[]
+  notificacaoConsultor?: NotificacaoConsultor
 }
 
 export const reunioes: Reuniao[] = [
-  { titulo: "Kickoff do projeto", data: "11/01/2025", horario: "10:00", participantes: ["Carlos Souza", "Helena Costa"], status: "realizada", tipo: "online", documento: "https://docs.google.com/document/d/kickoff-ata", remarcacoes: [] },
-  { titulo: "Apresentação do questionário — Compliance", data: "12/02/2025", horario: "14:00", participantes: ["Carlos Souza", "André Costa", "Helena Costa"], status: "realizada", tipo: "online", documento: "https://drive.google.com/recordings/apresentacao-compliance", remarcacoes: [] },
-  { titulo: "Devolutiva do resultado — Compliance", data: "20/02/2025", horario: "09:30", participantes: ["Diretoria", "Helena Costa"], status: "realizada", tipo: "presencial", remarcacoes: [] },
-  { titulo: "Alinhamento — Maturidade de Governança", data: "", horario: "", participantes: [], status: "agendada", tipo: "online", remarcacoes: [] },
+  {
+    titulo: "Kickoff do projeto", data: "11/01/2025", horario: "10:00",
+    participantes: ["Carlos Souza", "Helena Costa"], status: "realizada", tipo: "online",
+    documento: "https://docs.google.com/document/d/kickoff-ata", remarcacoes: [],
+    materiais: [
+      { id: "m1", nome: "Apresentação_Kickoff.pdf",  tamanho: "2,3 MB", adicionadoEm: "10/01/2025", notificado: true },
+      { id: "m2", nome: "Cronograma_Inicial.xlsx",   tamanho: "890 KB", adicionadoEm: "10/01/2025", notificado: true },
+    ],
+    notificacaoConsultor: { canais: ["email", "whatsapp"], status: "visualizado", enviadoEm: "10/01/2025 09:15" },
+  },
+  {
+    titulo: "Apresentação do questionário — Compliance", data: "12/02/2025", horario: "14:00",
+    participantes: ["Carlos Souza", "André Costa", "Helena Costa"], status: "realizada", tipo: "online",
+    documento: "https://drive.google.com/recordings/apresentacao-compliance", remarcacoes: [],
+    materiais: [
+      { id: "m3", nome: "Questionario_Compliance_v2.pdf", tamanho: "1,1 MB", adicionadoEm: "11/02/2025", notificado: true },
+    ],
+    notificacaoConsultor: { canais: ["email"], status: "enviado", enviadoEm: "11/02/2025 17:30" },
+  },
+  {
+    titulo: "Devolutiva do resultado — Compliance", data: "20/02/2025", horario: "09:30",
+    participantes: ["Diretoria", "Helena Costa"], status: "realizada", tipo: "presencial",
+    remarcacoes: [], materiais: [],
+    notificacaoConsultor: { canais: ["email", "whatsapp"], status: "enviado", enviadoEm: "19/02/2025 16:00" },
+  },
+  {
+    titulo: "Alinhamento — Maturidade de Governança", data: "15/07/2025", horario: "10:00",
+    participantes: ["Carlos Souza", "Helena Costa"], status: "agendada", tipo: "online",
+    remarcacoes: [], materiais: [],
+    notificacaoConsultor: { canais: ["email", "whatsapp"], status: "nao_enviado" },
+  },
+  {
+    titulo: "Workshop de Governança Familiar", data: "28/07/2025", horario: "14:00",
+    participantes: ["Família Serra", "Helena Costa"], status: "agendada", tipo: "presencial",
+    remarcacoes: [],
+    materiais: [
+      { id: "m4", nome: "Roteiro_Workshop.pdf", tamanho: "3,2 MB", adicionadoEm: "20/07/2025", notificado: false },
+    ],
+    notificacaoConsultor: { canais: ["email", "whatsapp"], status: "nao_enviado" },
+  },
 ]
 
 // ── Projeto / Entregas ───────────────────────────────────────────────

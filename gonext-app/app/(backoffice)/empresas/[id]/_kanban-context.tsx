@@ -1,7 +1,7 @@
 "use client"
 import { createContext, useContext } from "react"
 import type { Fase } from "@/lib/cronograma"
-import type { Assinante, EntregaStatus, FaseEntregas } from "./_data"
+import type { Assinante, EntregaStatus, FaseEntregas, NotificacaoConsultor, Reuniao } from "./_data"
 import { fasesDocumentos } from "./_data"
 
 // ── Kanban types ───────────────────────────────────────────────────────
@@ -9,7 +9,21 @@ export type KanbanComentario = { id: string; autor: string; texto: string; data:
 export type KanbanSubtarefa  = { id: string; nome: string; concluida: boolean }
 export type KanbanDocAnexo   = { id: string; nome: string; data: string }
 export type DataAlteracao    = { dataAnterior: string; dataNova: string; motivo: string; data: string }
-export type EstadoCard       = "andamento" | "concluido" | "cancelado" | "remarcado"
+export type EstadoCard       = "andamento" | "concluido" | "cancelado_cliente" | "cancelado_gonext" | "remarcado"
+
+export type HistoricoAcaoTipo = "status" | "prazo" | "responsavel" | "comentario"
+export type HistoricoAcao = {
+  id: string
+  tipo: HistoricoAcaoTipo
+  descricao: string       // human-readable log line
+  usuario: string
+  data: string            // dd/mm/yyyy
+  hora: string            // HH:MM
+  estado?: EstadoCard
+  justificativa?: string
+  dataAnterior?: string
+  dataNova?: string
+}
 
 export type KanbanCard = {
   id: string
@@ -30,6 +44,11 @@ export type KanbanCard = {
   responsavel?: { nome: string; tipo: "cliente" | "backoffice" }
   dataAlteracoes: DataAlteracao[]
   adendos?: import("@/lib/cronograma").Adendo[]
+  historico?: HistoricoAcao[]
+  // Consultor
+  consultorEnvolvido?: boolean           // derived: consultoresVinculados.length > 0
+  consultoresVinculados?: string[]       // list of consultant names
+  notificacaoConsultor?: NotificacaoConsultor
 }
 
 export type KanbanCol = { id: string; label: string; cor: string; bg: string; headerBg: string }
@@ -100,6 +119,9 @@ export type KanbanCtx = {
   setCols: React.Dispatch<React.SetStateAction<KanbanCol[]>>
   cronogramaFases: Fase[]
   setCronogramaFases: React.Dispatch<React.SetStateAction<Fase[]>>
+  /** Reuniões do consultor — estado compartilhado entre ConsultorTab e KanbanPlano */
+  reunioes: Reuniao[]
+  setReunioes: React.Dispatch<React.SetStateAction<Reuniao[]>>
 }
 export const KanbanContext = createContext<KanbanCtx | null>(null)
 export const useKanban = () => useContext(KanbanContext)!
