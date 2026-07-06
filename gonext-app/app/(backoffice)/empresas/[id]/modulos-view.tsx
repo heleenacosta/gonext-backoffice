@@ -118,6 +118,11 @@ function ModuloDetail({ modulo, cor, onBack }: { modulo: Modulo; cor: string; on
         <span className={cn("text-[10px] px-2 py-0.5 rounded-full border font-semibold", s.badge)}>
           {s.label}
         </span>
+        {modulo.opcional && (
+          <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium bg-amber-50 text-amber-600 border-amber-200">
+            Opcional
+          </span>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto p-5">
@@ -199,9 +204,16 @@ function ModuloCard({ modulo, cor, onClick }: { modulo: Modulo; cor: string; onC
           <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${cor}15` }}>
             <Package size={16} style={{ color: cor }} />
           </div>
-          <span className={cn("text-[10px] px-2 py-0.5 rounded-full border font-semibold shrink-0", s.badge)}>
-            {s.label}
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className={cn("text-[10px] px-2 py-0.5 rounded-full border font-semibold", s.badge)}>
+              {s.label}
+            </span>
+            {modulo.opcional && (
+              <span className="text-[9px] px-1.5 py-0.5 rounded border font-medium bg-amber-50 text-amber-600 border-amber-200">
+                Opcional
+              </span>
+            )}
+          </div>
         </div>
 
         <p className="text-sm font-bold leading-tight mb-1">{modulo.nome}</p>

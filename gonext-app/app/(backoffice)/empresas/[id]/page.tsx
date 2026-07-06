@@ -809,111 +809,276 @@ function EmpresaDocumentos() {
   const [pastas, setPastas] = useState<DocPasta[]>(PASTAS_INICIAIS)
   const [pastaAberta, setPastaAberta] = useState<string | null>(PASTAS_INICIAIS[0]?.id ?? null)
   const [isDragging, setIsDragging] = useState(false)
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list")
+  const [sortBy, setSortBy] = useState<"nome" | "data" | "tamanho">("nome")
+  const [sortAsc, setSortAsc] = useState(true)
   const { toast } = useToast()
 
   function ext2icon(nome: string) {
     const ext = nome.split(".").pop()?.toLowerCase()
-    if (ext === "pdf") return { bg: "#FEF2F2", color: "#DC2626" }
-    if (ext === "docx" || ext === "doc") return { bg: "#EFF6FF", color: "#2563EB" }
-    if (ext === "xlsx" || ext === "xls") return { bg: "#F0FDF4", color: "#16A34A" }
-    if (ext === "pptx" || ext === "ppt") return { bg: "#FFF7ED", color: "#EA580C" }
-    return { bg: "#F5F3FF", color: "#7C3AED" }
+    if (ext === "pdf")  return { bg: "#FEF2F2", color: "#DC2626", label: "PDF" }
+    if (ext === "docx" || ext === "doc")  return { bg: "#EFF6FF", color: "#2563EB", label: "Word" }
+    if (ext === "xlsx" || ext === "xls")  return { bg: "#F0FDF4", color: "#16A34A", label: "Excel" }
+    if (ext === "pptx" || ext === "ppt")  return { bg: "#FFF7ED", color: "#EA580C", label: "PPT" }
+    return { bg: "#F5F3FF", color: "#7C3AED", label: "Arquivo" }
   }
 
   const pasta = pastas.find(p => p.id === pastaAberta)
 
+  const arquivosOrdenados = [...(pasta?.arquivos ?? [])].sort((a, b) => {
+    const cmp = sortBy === "nome" ? a.nome.localeCompare(b.nome)
+      : sortBy === "data" ? a.data.localeCompare(b.data)
+      : a.tamanho.localeCompare(b.tamanho)
+    return sortAsc ? cmp : -cmp
+  })
+
+  const toggleSort = (col: typeof sortBy) => {
+    if (sortBy === col) setSortAsc(v => !v)
+    else { setSortBy(col); setSortAsc(true) }
+  }
+
   const openPicker = () => {
     const input = document.createElement("input")
     input.type = "file"
+    input.multiple = true
     input.accept = ".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt"
     input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0]
-      if (!file || !pastaAberta) return
-      const novo: DocArquivo = { id: `f-${Date.now()}`, nome: file.name, tamanho: `${(file.size / 1024 / 1024).toFixed(1)} MB`, data: new Date().toLocaleDateString("pt-BR") }
-      setPastas(prev => prev.map(p => p.id !== pastaAberta ? p : { ...p, arquivos: [...p.arquivos, novo] }))
-      toast({ title: "Arquivo adicionado", description: `"${file.name}" adicionado com sucesso.`, variant: "success" })
+      const files = Array.from((e.target as HTMLInputElement).files ?? [])
+      if (!files.length || !pastaAberta) return
+      const novos: DocArquivo[] = files.map(f => ({
+        id: `f-${Date.now()}-${Math.random()}`,
+        nome: f.name,
+        tamanho: `${(f.size / 1024 / 1024).toFixed(1)} MB`,
+        data: new Date().toLocaleDateString("pt-BR"),
+      }))
+      setPastas(prev => prev.map(p => p.id !== pastaAberta ? p : { ...p, arquivos: [...p.arquivos, ...novos] }))
+      toast({ title: "Upload concluído", description: `${files.length} arquivo(s) adicionado(s).`, variant: "success" })
     }
     input.click()
   }
 
+  const SortIcon = ({ col }: { col: typeof sortBy }) => (
+    sortBy === col
+      ? <span className="ml-0.5 text-[9px]">{sortAsc ? "▲" : "▼"}</span>
+      : null
+  )
+
   return (
     <div className="flex flex-col h-full">
       <div className="flex gap-0 flex-1 overflow-hidden">
-        {/* Sidebar pastas */}
-        <div className="w-48 border-r border-border flex flex-col shrink-0">
-          <div className="p-3 border-b border-border">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Pastas</p>
+
+        {/* ── Sidebar de pastas (estilo SharePoint nav) ─────────── */}
+        <div className="w-52 border-r border-border flex flex-col shrink-0 bg-muted/20">
+          <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+            <FolderOpen size={14} className="text-muted-foreground" />
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Documentos</p>
           </div>
-          <div className="flex-1 overflow-y-auto py-1">
+          <div className="flex-1 overflow-y-auto py-2 px-2">
             {pastas.map(p => (
               <button
                 key={p.id}
                 onClick={() => setPastaAberta(p.id)}
                 className={cn(
-                  "w-full flex items-center gap-2 px-3 py-2 text-xs transition-colors rounded-lg mx-1 my-0.5 text-left",
-                  p.id === pastaAberta ? "bg-[#EEEDFE] text-[#534AB7] font-semibold" : "hover:bg-accent/40 text-muted-foreground"
+                  "w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-md text-left mb-0.5",
+                  p.id === pastaAberta
+                    ? "bg-[#534AB7] text-white font-medium"
+                    : "hover:bg-accent/60 text-foreground"
                 )}
               >
-                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: p.cor }} />
-                <span className="truncate">{p.nome}</span>
-                <span className="ml-auto text-[10px] opacity-60">{p.arquivos.length}</span>
+                <FolderOpen size={13} className={p.id === pastaAberta ? "text-white/80" : "text-amber-500"} />
+                <span className="flex-1 truncate">{p.nome}</span>
+                <span className={cn("text-[10px] px-1.5 py-0.5 rounded font-medium",
+                  p.id === pastaAberta ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+                )}>{p.arquivos.length}</span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Área de arquivos */}
+        {/* ── Painel principal (estilo SharePoint) ───────────────── */}
         <div
-          className={cn("flex-1 flex flex-col overflow-hidden", isDragging && "bg-primary/5 ring-2 ring-inset ring-primary/30")}
+          className={cn("flex-1 flex flex-col overflow-hidden", isDragging && "bg-[#534AB7]/5 ring-2 ring-inset ring-[#534AB7]/30")}
           onDragOver={e => { e.preventDefault(); setIsDragging(true) }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={e => {
             e.preventDefault(); setIsDragging(false)
-            const file = e.dataTransfer.files[0]
-            if (!file || !pastaAberta) return
-            const novo: DocArquivo = { id: `f-${Date.now()}`, nome: file.name, tamanho: `${(file.size / 1024 / 1024).toFixed(1)} MB`, data: new Date().toLocaleDateString("pt-BR") }
-            setPastas(prev => prev.map(p => p.id !== pastaAberta ? p : { ...p, arquivos: [...p.arquivos, novo] }))
-            toast({ title: "Arquivo adicionado", description: `"${file.name}" adicionado com sucesso.`, variant: "success" })
+            const files = Array.from(e.dataTransfer.files)
+            if (!files.length || !pastaAberta) return
+            const novos: DocArquivo[] = files.map(f => ({
+              id: `f-${Date.now()}-${Math.random()}`,
+              nome: f.name,
+              tamanho: `${(f.size / 1024 / 1024).toFixed(1)} MB`,
+              data: new Date().toLocaleDateString("pt-BR"),
+            }))
+            setPastas(prev => prev.map(p => p.id !== pastaAberta ? p : { ...p, arquivos: [...p.arquivos, ...novos] }))
+            toast({ title: "Upload concluído", description: `${files.length} arquivo(s) adicionado(s).`, variant: "success" })
           }}
         >
-          <div className="px-5 py-3 border-b border-border flex items-center justify-between shrink-0">
-            <p className="text-sm font-semibold">{pasta?.nome ?? "Selecione uma pasta"}</p>
-            <Button size="sm" onClick={openPicker}><Plus size={12} /> Adicionar arquivo</Button>
+          {/* Command bar */}
+          <div className="px-5 py-2.5 border-b border-border flex items-center gap-2 shrink-0 bg-card">
+            {/* Breadcrumb */}
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-1 min-w-0">
+              <span className="font-medium text-foreground">Documentos</span>
+              {pasta && <>
+                <ChevronRight size={12} />
+                <span className="font-semibold text-[#534AB7] truncate">{pasta.nome}</span>
+              </>}
+            </div>
+            {/* Actions */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button size="sm" variant="outline" onClick={openPicker} className="h-7 text-xs gap-1.5">
+                <Upload size={11} /> Carregar
+              </Button>
+              <Button size="sm" onClick={openPicker} className="h-7 text-xs gap-1.5">
+                <Plus size={11} /> Novo
+              </Button>
+              <div className="w-px h-5 bg-border mx-1" />
+              <button
+                onClick={() => setViewMode("list")}
+                className={cn("p-1.5 rounded transition-colors", viewMode === "list" ? "bg-[#EEEDFE] text-[#534AB7]" : "text-muted-foreground hover:bg-accent/40")}
+              >
+                <LayoutGrid size={13} />
+              </button>
+              <button
+                onClick={() => setViewMode("grid")}
+                className={cn("p-1.5 rounded transition-colors", viewMode === "grid" ? "bg-[#EEEDFE] text-[#534AB7]" : "text-muted-foreground hover:bg-accent/40")}
+              >
+                <Package size={13} />
+              </button>
+            </div>
           </div>
+
+          {/* Conteúdo */}
           <div className="flex-1 overflow-y-auto">
-            {!pasta || pasta.arquivos.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-muted-foreground/40 text-sm gap-2">
-                <FolderOpen size={28} />
-                <p>Nenhum arquivo nesta pasta</p>
-                <p className="text-xs">Arraste arquivos ou clique em "Adicionar arquivo"</p>
+            {isDragging && (
+              <div className="flex flex-col items-center justify-center h-full gap-3 text-[#534AB7]">
+                <Upload size={32} />
+                <p className="text-sm font-semibold">Solte para fazer upload</p>
               </div>
-            ) : (
-              pasta.arquivos.map(arq => {
-                const ic = ext2icon(arq.nome)
-                return (
-                  <div key={arq.id} className="flex items-center gap-3 px-5 py-3.5 group hover:bg-accent/20 transition-colors">
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: ic.bg }}>
-                      <FileText size={13} style={{ color: ic.color }} />
+            )}
+
+            {!isDragging && (!pasta || arquivosOrdenados.length === 0) && (
+              <div className="flex flex-col items-center justify-center h-full text-muted-foreground/40 text-sm gap-3">
+                <FolderOpen size={36} strokeWidth={1.5} />
+                <div className="text-center">
+                  <p className="font-medium mb-1">Esta pasta está vazia</p>
+                  <p className="text-xs">Arraste arquivos aqui ou clique em "Carregar"</p>
+                </div>
+              </div>
+            )}
+
+            {!isDragging && pasta && arquivosOrdenados.length > 0 && viewMode === "list" && (
+              <table className="w-full text-xs">
+                {/* Cabeçalho */}
+                <thead>
+                  <tr className="border-b border-border bg-muted/30 sticky top-0">
+                    <th className="w-8 px-4 py-2.5" />
+                    <th className="text-left px-3 py-2.5 font-semibold text-muted-foreground">
+                      <button onClick={() => toggleSort("nome")} className="flex items-center gap-0.5 hover:text-foreground transition-colors">
+                        Nome <SortIcon col="nome" />
+                      </button>
+                    </th>
+                    <th className="text-left px-3 py-2.5 font-semibold text-muted-foreground w-24">Tipo</th>
+                    <th className="text-left px-3 py-2.5 font-semibold text-muted-foreground w-32">
+                      <button onClick={() => toggleSort("data")} className="flex items-center gap-0.5 hover:text-foreground transition-colors">
+                        Modificado <SortIcon col="data" />
+                      </button>
+                    </th>
+                    <th className="text-left px-3 py-2.5 font-semibold text-muted-foreground w-24">
+                      <button onClick={() => toggleSort("tamanho")} className="flex items-center gap-0.5 hover:text-foreground transition-colors">
+                        Tamanho <SortIcon col="tamanho" />
+                      </button>
+                    </th>
+                    <th className="w-24 px-3 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {arquivosOrdenados.map(arq => {
+                    const ic = ext2icon(arq.nome)
+                    return (
+                      <tr key={arq.id} className="group border-b border-border/50 hover:bg-accent/20 transition-colors">
+                        <td className="px-4 py-2.5">
+                          <div className="w-7 h-7 rounded flex items-center justify-center" style={{ background: ic.bg }}>
+                            <FileText size={13} style={{ color: ic.color }} />
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <p className="font-medium truncate max-w-[280px]">{arq.nome}</p>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: ic.bg, color: ic.color }}>
+                            {ic.label}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-muted-foreground">{arq.data}</td>
+                        <td className="px-3 py-2.5 text-muted-foreground">{arq.tamanho}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity justify-end">
+                            <button
+                              className="p-1.5 rounded hover:bg-accent/60 text-muted-foreground hover:text-foreground transition-colors"
+                              onClick={() => toast({ title: "Download iniciado", description: `Baixando "${arq.nome}"…` })}
+                              title="Baixar"
+                            >
+                              <Upload size={12} className="rotate-180" />
+                            </button>
+                            <button
+                              className="p-1.5 rounded hover:bg-red-50 text-muted-foreground hover:text-red-600 transition-colors"
+                              onClick={() => setPastas(prev => prev.map(p => p.id !== pasta.id ? p : { ...p, arquivos: p.arquivos.filter(a => a.id !== arq.id) }))}
+                              title="Excluir"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+
+            {!isDragging && pasta && arquivosOrdenados.length > 0 && viewMode === "grid" && (
+              <div className="p-5 grid grid-cols-4 gap-3">
+                {arquivosOrdenados.map(arq => {
+                  const ic = ext2icon(arq.nome)
+                  return (
+                    <div key={arq.id} className="group border border-border rounded-xl p-4 hover:shadow-md transition-all cursor-pointer bg-card flex flex-col gap-3">
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: ic.bg }}>
+                        <FileText size={18} style={{ color: ic.color }} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold leading-tight line-clamp-2 mb-1">{arq.nome}</p>
+                        <p className="text-[10px] text-muted-foreground">{arq.tamanho} · {arq.data}</p>
+                      </div>
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          className="flex-1 text-[10px] py-1 rounded bg-muted hover:bg-accent/60 font-medium transition-colors"
+                          onClick={() => toast({ title: "Download iniciado", description: `Baixando "${arq.nome}"…` })}
+                        >
+                          Baixar
+                        </button>
+                        <button
+                          className="p-1 rounded hover:bg-red-50 text-muted-foreground hover:text-red-500 transition-colors"
+                          onClick={() => setPastas(prev => prev.map(p => p.id !== pasta.id ? p : { ...p, arquivos: p.arquivos.filter(a => a.id !== arq.id) }))}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium truncate">{arq.nome}</p>
-                      <p className="text-[10px] text-muted-foreground">{arq.tamanho} · {arq.data}</p>
-                    </div>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs gap-1"
-                        onClick={() => toast({ title: "Download iniciado", description: `Baixando "${arq.nome}"…`, variant: "info" })}>
-                        <Upload size={11} className="rotate-180" /> Baixar
-                      </Button>
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
-                        onClick={() => setPastas(prev => prev.map(p => p.id !== pasta.id ? p : { ...p, arquivos: p.arquivos.filter(a => a.id !== arq.id) }))}>
-                        <Trash2 size={11} />
-                      </Button>
-                    </div>
-                  </div>
-                )
-              })
+                  )
+                })}
+              </div>
             )}
           </div>
+
+          {/* Status bar */}
+          {pasta && (
+            <div className="px-5 py-1.5 border-t border-border bg-muted/20 flex items-center gap-3 shrink-0">
+              <p className="text-[10px] text-muted-foreground">
+                {arquivosOrdenados.length} item{arquivosOrdenados.length !== 1 ? "s" : ""} · Arraste arquivos para fazer upload
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -1069,7 +1234,7 @@ const PROJETOS_GONEXT: ProjetoGonext[] = [
   },
 ]
 
-function ProjetosTab() {
+function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
   const { id: empresaId } = useParams<{ id: string }>()
   const searchParams = useSearchParams()
   const empresa = empresasData[empresaId] ?? empresasData["1"]
@@ -1082,10 +1247,10 @@ function ProjetosTab() {
   const [selectedId, setSelectedId] = useState<string | null>(
     initialCardId ? (PROJETOS_GONEXT[0]?.id ?? null) : null
   )
-  const [view, setView] = useState<"dashboard" | "modulos" | "cronograma" | "atividades" | "documentos" | "indicadores">(
+  const [view, setView] = useState<"dashboard" | "modulos" | "cronograma" | "atividades" | "indicadores">(
     (() => {
       const v = searchParams.get("view")
-      if (v === "atividades" || v === "dashboard" || v === "modulos" || v === "cronograma" || v === "documentos" || v === "indicadores") return v
+      if (v === "atividades" || v === "dashboard" || v === "modulos" || v === "cronograma" || v === "indicadores") return v
       if (v === "plano") return "atividades"
       return "dashboard"
     })()
@@ -1182,7 +1347,6 @@ function ProjetosTab() {
           {([
             { id: "atividades",  label: "Atividades",   icon: LayoutGrid  },
             { id: "indicadores", label: "Indicadores",  icon: BarChart2   },
-            { id: "documentos",  label: "Documentos",   icon: FileText    },
             { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
@@ -1244,11 +1408,6 @@ function ProjetosTab() {
           {view === "indicadores" && (
             selectedId === "2025" ? <CnhProjeto2025 /> : <CnhProjeto2026 />
           )}
-          {view === "documentos" && (
-            selectedId === "2025"
-              ? <CnhProjeto2025Documentos />
-              : <CnhDocumentos2026 />
-          )}
         </div>
       </div>
     )
@@ -1305,7 +1464,6 @@ function ProjetosTab() {
             { id: "modulos",     label: "Módulos",      icon: Layers },
             { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
             { id: "atividades",  label: "Atividades",   icon: LayoutGrid },
-            { id: "documentos",  label: "Documentos",   icon: FileText },
             { id: "indicadores", label: "Indicadores",  icon: BarChart2 },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
@@ -1416,160 +1574,6 @@ function ProjetosTab() {
             </div>
           )}
 
-          {/* Documentos – layout dois painéis */}
-          {view === "documentos" && (
-            <div className="flex flex-1 overflow-hidden">
-              {/* Left: folder tree */}
-              <div className="w-52 shrink-0 border-r border-border flex flex-col overflow-hidden bg-card">
-                <div className="px-3 pt-3 pb-2.5 shrink-0 border-b border-border">
-                  <div className="flex items-center gap-2 px-1">
-                    <Building2 size={13} className="text-primary shrink-0" />
-                    <span className="text-[11px] font-semibold text-primary leading-tight">{empresa.nome}</span>
-                  </div>
-                </div>
-                <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
-                  {pastas.map(pasta => {
-                    const isSelected = pastaAberta === pasta.id
-                    return (
-                      <button key={pasta.id} onClick={() => setPastaAberta(pasta.id)}
-                        className={cn(
-                          "w-full flex items-center gap-1.5 px-3 pr-3 py-1.5 rounded-md text-left transition-all",
-                          isSelected
-                            ? "bg-primary/[0.07] text-primary font-semibold"
-                            : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
-                        )}>
-                        <FolderOpen size={12} className={cn("shrink-0", isSelected ? "text-primary" : "text-amber-400")} />
-                        <span className="text-[11px] truncate flex-1">{pasta.nome}</span>
-                        {pasta.arquivos.length > 0 && (
-                          <span className="text-[9px] font-semibold shrink-0 tabular-nums" style={{ color: isSelected ? "var(--primary)" : "#9CA3AF" }}>
-                            {pasta.arquivos.length}
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Right: file list with drag & drop */}
-              {(() => {
-                const pasta = pastas.find(p => p.id === pastaAberta)
-                if (!pasta) {
-                  return (
-                    <div className="flex-1 flex items-center justify-center">
-                      <p className="text-sm text-muted-foreground">Selecione uma pasta</p>
-                    </div>
-                  )
-                }
-
-                const ext2icon = (nome: string) => {
-                  if (nome.endsWith(".pdf"))  return { bg: "#FEE2E2", color: "#DC2626" }
-                  if (nome.endsWith(".xlsx") || nome.endsWith(".xls")) return { bg: "#DCFCE7", color: "#16A34A" }
-                  if (nome.endsWith(".docx") || nome.endsWith(".doc")) return { bg: "#DBEAFE", color: "#2563EB" }
-                  return { bg: "#F3F4F6", color: "#6B7280" }
-                }
-
-                function addFromList(fileList: FileList) {
-                  const novos = Array.from(fileList).map(f => ({
-                    id: Math.random().toString(36).slice(2),
-                    nome: f.name,
-                    tamanho: f.size < 1024 ? `${f.size} B` : f.size < 1048576 ? `${(f.size / 1024).toFixed(1)} KB` : `${(f.size / 1048576).toFixed(1)} MB`,
-                    data: new Date().toLocaleDateString("pt-BR"),
-                  }))
-                  setPastas(prev => prev.map(p => p.id !== pasta!.id ? p : { ...p, arquivos: [...p.arquivos, ...novos] }))
-                  toast({ title: `${novos.length} arquivo${novos.length > 1 ? "s" : ""} adicionado${novos.length > 1 ? "s" : ""}`, variant: "info" })
-                }
-
-                function openPicker() {
-                  const input = document.createElement("input")
-                  input.type = "file"
-                  input.multiple = true
-                  input.onchange = () => { if (input.files?.length) addFromList(input.files) }
-                  input.click()
-                }
-
-                return (
-                  <div className="flex-1 flex flex-col overflow-hidden"
-                    onDragOver={e => { e.preventDefault(); setIsDraggingDoc(true) }}
-                    onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDraggingDoc(false) }}
-                    onDrop={e => { e.preventDefault(); setIsDraggingDoc(false); if (e.dataTransfer.files.length) addFromList(e.dataTransfer.files) }}>
-
-                    {/* Folder header */}
-                    <div className="px-5 py-3 border-b border-border shrink-0 flex items-center gap-3">
-                      <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                        style={{ background: pasta.cor + "18" }}>
-                        <FolderOpen size={14} style={{ color: pasta.cor }} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold">{pasta.nome}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {pasta.arquivos.length === 0 ? "Nenhum arquivo" : `${pasta.arquivos.length} arquivo${pasta.arquivos.length > 1 ? "s" : ""}`}
-                        </p>
-                      </div>
-                      <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5 shrink-0" onClick={openPicker}>
-                        <Plus size={11} /> Novo arquivo
-                      </Button>
-                    </div>
-
-                    {/* Drag overlay or file list */}
-                    {isDraggingDoc ? (
-                      <div className="flex-1 m-4 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5 flex flex-col items-center justify-center gap-2">
-                        <Upload size={22} className="text-primary/50" />
-                        <p className="text-xs font-medium text-primary">Solte os arquivos aqui</p>
-                      </div>
-                    ) : pasta.arquivos.length === 0 ? (
-                      <button
-                        onClick={openPicker}
-                        className="flex-1 flex flex-col items-center justify-center gap-3 hover:bg-accent/20 transition-colors">
-                        <Upload size={24} className="text-muted-foreground/25" />
-                        <div className="text-center">
-                          <p className="text-xs font-medium text-muted-foreground">Arraste arquivos ou clique em "Novo arquivo"</p>
-                          <p className="text-[11px] text-muted-foreground/60 mt-0.5">Qualquer tipo de arquivo</p>
-                        </div>
-                      </button>
-                    ) : (
-                      <div className="flex-1 overflow-y-auto">
-                        <div className="divide-y divide-border">
-                          {pasta.arquivos.map(arq => {
-                            const ic = ext2icon(arq.nome)
-                            return (
-                              <div key={arq.id} className="flex items-center gap-3 px-5 py-3.5 group hover:bg-accent/20 transition-colors">
-                                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: ic.bg }}>
-                                  <FileText size={13} style={{ color: ic.color }} />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-xs font-medium truncate">{arq.nome}</p>
-                                  <p className="text-[10px] text-muted-foreground">{arq.tamanho} · {arq.data}</p>
-                                </div>
-                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs gap-1"
-                                    onClick={() => toast({ title: "Download iniciado", description: `Baixando "${arq.nome}"…`, variant: "info" })}>
-                                    <Upload size={11} className="rotate-180" /> Baixar
-                                  </Button>
-                                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
-                                    onClick={() => setPastas(prev => prev.map(p => p.id !== pasta.id ? p : {
-                                      ...p, arquivos: p.arquivos.filter(a => a.id !== arq.id)
-                                    }))}>
-                                    <Trash2 size={11} />
-                                  </Button>
-                                </div>
-                              </div>
-                            )
-                          })}
-                        </div>
-                        <div className="px-5 py-2.5 border-t border-border">
-                          <button className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-primary transition-colors"
-                            onClick={openPicker}>
-                            <Plus size={12} /> Adicionar arquivo
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })()}
-            </div>
-          )}
 
         </div>
       </div>
@@ -1584,6 +1588,11 @@ function ProjetosTab() {
           <p className="text-base font-semibold">Projetos</p>
           <p className="text-xs text-muted-foreground">Selecione um projeto para ver plano, cronograma, indicadores e documentos</p>
         </div>
+        {onNovoProjeto && (
+          <Button size="sm" onClick={onNovoProjeto}>
+            <Plus size={13} /> Novo Projeto
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-4">
@@ -1775,7 +1784,7 @@ export default function EmpresaDetailPage() {
           <TabsTrigger value="usuarios"><Users />Usuários</TabsTrigger>
         </TabsList>
         <TabsContent value="resumo"><VisaoGeral empresa={empresa} phaseStats={phaseStats} /></TabsContent>
-        <TabsContent value="projetos"><ProjetosTab /></TabsContent>
+        <TabsContent value="projetos"><ProjetosTab onNovoProjeto={() => setNovoProjetoOpen(true)} /></TabsContent>
         <TabsContent value="atividades"><KanbanPlano initialCardId={null} /></TabsContent>
         <TabsContent value="cronograma"><CronogramaTab /></TabsContent>
         <TabsContent value="reunioes"><ConsultorTab consultorNome={empresa.consultor} /></TabsContent>

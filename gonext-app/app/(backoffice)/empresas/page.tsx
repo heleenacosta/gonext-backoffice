@@ -226,24 +226,26 @@ function NovaEmpresaWizard({
         </DialogHeader>
 
         {/* Stepper */}
-        <div className="flex items-center gap-0 mb-4">
+        <div className="flex items-center mb-5">
           {STEPS.map((s, i) => (
             <div key={s.n} className="flex items-center flex-1">
-              <div className={cn(
-                "flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold border-2 shrink-0 transition-colors",
-                step > s.n ? "bg-[#534AB7] border-[#534AB7] text-white"
-                : step === s.n ? "border-[#534AB7] text-[#534AB7] bg-white"
-                : "border-border text-muted-foreground bg-white"
-              )}>
-                {step > s.n ? <Check size={12} /> : s.n}
-              </div>
-              <div className="flex-1 flex flex-col ml-1.5 min-w-0">
-                <span className={cn("text-[10px] font-semibold truncate", step === s.n ? "text-[#534AB7]" : "text-muted-foreground")}>
+              {/* Círculo + label */}
+              <div className="flex flex-col items-center gap-1 shrink-0">
+                <div className={cn(
+                  "flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold border-2 transition-colors",
+                  step > s.n ? "bg-[#534AB7] border-[#534AB7] text-white"
+                  : step === s.n ? "border-[#534AB7] text-[#534AB7] bg-white"
+                  : "border-border text-muted-foreground bg-white"
+                )}>
+                  {step > s.n ? <Check size={12} /> : s.n}
+                </div>
+                <span className={cn("text-[10px] font-semibold whitespace-nowrap", step === s.n ? "text-[#534AB7]" : "text-muted-foreground")}>
                   {s.label}
                 </span>
               </div>
+              {/* Linha conectora */}
               {i < STEPS.length - 1 && (
-                <div className={cn("h-px flex-1 mx-2 shrink-0", step > s.n ? "bg-[#534AB7]" : "bg-border")} />
+                <div className={cn("h-px flex-1 mx-2 mb-4", step > s.n ? "bg-[#534AB7]" : "bg-border")} />
               )}
             </div>
           ))}

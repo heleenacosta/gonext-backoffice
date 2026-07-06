@@ -370,7 +370,8 @@ export type Modulo = {
   faseNum: number        // matches KanbanPlano faseNum (used for card filtering)
   status: "pendente" | "em_andamento" | "concluido"
   progresso: number
-  produtos: Produto[]
+  opcional?: boolean     // módulo pode ser contratado separadamente
+  produtos: Produto[]   // regra: sempre ao menos 1 produto por módulo
 }
 
 export const MODULOS_POR_PROJETO: Record<string, Modulo[]> = {
@@ -432,7 +433,7 @@ export const MODULOS_POR_PROJETO: Record<string, Modulo[]> = {
     {
       id: "gc-m3", nome: "Órgãos de Governança", faseNum: 3,
       descricao: "Estruturação dos conselhos: Sócios, Consultivo, CAD e Comitê de Gestão",
-      status: "pendente", progresso: 0,
+      status: "pendente", progresso: 0, opcional: true,
       produtos: [
         {
           id: "gc-m3-p1", nome: "Ata de Análise do Conselho de Administração",
@@ -454,7 +455,7 @@ export const MODULOS_POR_PROJETO: Record<string, Modulo[]> = {
     {
       id: "gc-m4", nome: "Avaliação de Desempenho", faseNum: 4,
       descricao: "Assessment dos herdeiros e sucessores, PDI e acompanhamento de desenvolvimento",
-      status: "pendente", progresso: 0,
+      status: "pendente", progresso: 0, opcional: true,
       produtos: [
         {
           id: "gc-m4-p1", nome: "Assessment dos Herdeiros e Sucessores",
@@ -475,7 +476,7 @@ export const MODULOS_POR_PROJETO: Record<string, Modulo[]> = {
     {
       id: "gc-m5", nome: "Guias e Orientações", faseNum: 5,
       descricao: "Acompanhamento do conselho, atas recorrentes e relatórios de performance",
-      status: "pendente", progresso: 0,
+      status: "pendente", progresso: 0, opcional: true,
       produtos: [
         {
           id: "gc-m5-p1", nome: "Atas das Reuniões do Conselho",
@@ -536,20 +537,67 @@ export const MODULOS_POR_PROJETO: Record<string, Modulo[]> = {
     {
       id: "gf-m3", nome: "Órgãos de Governança Familiar", faseNum: 3,
       descricao: "Conselho de Família, Conselho de Herdeiros e modelo de reuniões",
-      status: "pendente", progresso: 0,
-      produtos: [],
+      status: "pendente", progresso: 0, opcional: true,
+      produtos: [
+        {
+          id: "gf-m3-p1", nome: "Ata de Criação do Conselho de Família",
+          tipo: "ata", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "b7", nome: "Reunião de constituição do Conselho de Família", status: "pendente", responsavel: "Helena Costa", prazo: "01/08/2026" },
+            { id: "b8", nome: "Definir regimento do conselho", status: "pendente", responsavel: "Helena Costa", prazo: "15/08/2026" },
+          ],
+        },
+        {
+          id: "gf-m3-p2", nome: "Regimento do Conselho de Herdeiros",
+          tipo: "assinatura", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "b9", nome: "Elaborar regimento", status: "pendente", responsavel: "Helena Costa", prazo: "20/08/2026" },
+            { id: "b10", nome: "Coletar assinaturas dos herdeiros", status: "pendente", responsavel: "Carlos Plantar", prazo: "30/08/2026" },
+          ],
+        },
+      ],
     },
     {
       id: "gf-m4", nome: "Family Office", faseNum: 4,
       descricao: "Estruturação da gestão patrimonial familiar e Family Office",
-      status: "pendente", progresso: 0,
-      produtos: [],
+      status: "pendente", progresso: 0, opcional: true,
+      produtos: [
+        {
+          id: "gf-m4-p1", nome: "Diagnóstico Patrimonial",
+          tipo: "documento", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "b11", nome: "Mapear ativos familiares", status: "pendente", responsavel: "Helena Costa", prazo: "01/09/2026" },
+          ],
+        },
+        {
+          id: "gf-m4-p2", nome: "Estrutura do Family Office",
+          tipo: "documento", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "b12", nome: "Definir modelo de gestão patrimonial", status: "pendente", responsavel: "Helena Costa", prazo: "30/09/2026" },
+          ],
+        },
+      ],
     },
     {
       id: "gf-m5", nome: "Guias e Orientações", faseNum: 5,
       descricao: "Guias de governança familiar e orientações para os conselhos",
-      status: "pendente", progresso: 0,
-      produtos: [],
+      status: "pendente", progresso: 0, opcional: true,
+      produtos: [
+        {
+          id: "gf-m5-p1", nome: "Atas do Conselho de Família",
+          tipo: "ata", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "b13", nome: "Secretariar reuniões bimestrais do conselho", status: "pendente", responsavel: "Helena Costa", prazo: "Recorrente" },
+          ],
+        },
+        {
+          id: "gf-m5-p2", nome: "Guia de Governança Familiar",
+          tipo: "documento", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "b14", nome: "Elaborar guia de boas práticas", status: "pendente", responsavel: "Helena Costa", prazo: "31/12/2026" },
+          ],
+        },
+      ],
     },
   ],
   "programa-sucessao": [
@@ -592,8 +640,24 @@ export const MODULOS_POR_PROJETO: Record<string, Modulo[]> = {
     {
       id: "ps-m3", nome: "Desenvolvimento de Lideranças", faseNum: 3,
       descricao: "Acompanhamento do desenvolvimento e evolução dos sucessores",
-      status: "pendente", progresso: 0,
-      produtos: [],
+      status: "pendente", progresso: 0, opcional: true,
+      produtos: [
+        {
+          id: "ps-m3-p1", nome: "Relatório de Acompanhamento de Desenvolvimento",
+          tipo: "documento", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "c5", nome: "Reunião trimestral de acompanhamento", status: "pendente", responsavel: "Helena Costa", prazo: "Recorrente" },
+            { id: "c6", nome: "Avaliar evolução vs. metas do PDI", status: "pendente", responsavel: "Helena Costa", prazo: "31/12/2026" },
+          ],
+        },
+        {
+          id: "ps-m3-p2", nome: "Ata de Revisão do PDI",
+          tipo: "ata", status: "pendente", progresso: 0,
+          atividades: [
+            { id: "c7", nome: "Revisar e atualizar PDI semestralmente", status: "pendente", responsavel: "Carlos Plantar", prazo: "Recorrente" },
+          ],
+        },
+      ],
     },
   ],
 }
