@@ -506,14 +506,9 @@ function NovoProjetoEmpresaDialog({
   empresaNome: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSave: (data: { indicador: string; usuarios: string[] }) => void
+  onSave: (data: { indicador: string }) => void
 }) {
   const [erro, setErro] = useState<string | null>(null)
-  const [selecionados, setSelecionados] = useState<string[]>([])
-
-  const toggle = (nome: string) => {
-    setSelecionados((prev) => prev.includes(nome) ? prev.filter((n) => n !== nome) : [...prev, nome])
-  }
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -526,9 +521,8 @@ function NovoProjetoEmpresaDialog({
     }
 
     setErro(null)
-    onSave({ indicador, usuarios: selecionados })
+    onSave({ indicador })
     onOpenChange(false)
-    setSelecionados([])
   }
 
   return (
@@ -536,7 +530,7 @@ function NovoProjetoEmpresaDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Novo projeto</DialogTitle>
-          <DialogDescription>Crie um novo diagnóstico para esta empresa e vincule os respondentes.</DialogDescription>
+          <DialogDescription>Crie um novo diagnóstico para esta empresa.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-3">
           {erro && <InlineError message={erro} />}
@@ -557,23 +551,6 @@ function NovoProjetoEmpresaDialog({
                 <SelectItem value="Prontidão Sucessória">Prontidão Sucessória</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-muted-foreground">Vincular ou adicionar usuários</label>
-            <div className="space-y-1.5 max-h-44 overflow-y-auto rounded-md border border-border p-2">
-              {usuariosIniciais.map((u) => (
-                <label key={u.email} className="flex items-center gap-2 px-1.5 py-1 rounded-md hover:bg-muted cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selecionados.includes(u.nome)}
-                    onChange={() => toggle(u.nome)}
-                    className="accent-[#534AB7]"
-                  />
-                  <span className="text-xs text-foreground">{u.nome}</span>
-                  <Badge variant="gray" className="ml-auto text-[10px]">{u.cargo}</Badge>
-                </label>
-              ))}
-            </div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>
@@ -1647,10 +1624,10 @@ export default function EmpresaDetailPage() {
     toast({ title: "Usuário adicionado", description: `${data.nome} foi adicionado à empresa ${empresa.nome}.` })
   }
 
-  const handleNovoProjeto = (data: { indicador: string; usuarios: string[] }) => {
+  const handleNovoProjeto = (data: { indicador: string }) => {
     toast({
       title: "Projeto criado",
-      description: `Novo diagnóstico "${data.indicador}" criado para ${empresa.nome}${data.usuarios.length > 0 ? ` com ${data.usuarios.length} usuário(s) vinculado(s)` : ""}.`,
+      description: `Novo diagnóstico "${data.indicador}" criado para ${empresa.nome}.`,
     })
   }
 
