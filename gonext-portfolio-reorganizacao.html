@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GoNext — Reorganização do Portfólio de Produtos</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f7f5f1;
+  --surface: #ffffff;
+  --surface-2: #f0ede8;
+  --border: rgba(0,61,102,0.10);
+  --border-strong: rgba(0,61,102,0.22);
+  --text: #0f1f2e;
+  --text-dim: #4a5f72;
+  --text-muted: #8a9aab;
+  --navy: #003D66;
+  --purple: #534AB7;
+  --green: #0F6E56;
+  --gold: #c4891a;
+  --gold-bg: #fdf6e3;
+  --red: #c0392b;
+  --red-bg: #fdf0ee;
+  --amber: #b45309;
+  --amber-bg: #fef3c7;
+  --blue-bg: #eff6ff;
+  --tag-h: 18px;
+  --r: 6px;
+  --r-lg: 12px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100vh;
+}
+
+/* ── SIDEBAR NAV ───────────────────────────────────── */
+nav {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  background: var(--navy);
+  padding: 28px 0 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.95);
+  padding: 0 20px 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+  margin-bottom: 12px;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.nav-logo span { display: block; font-size: 10px; font-family: 'IBM Plex Sans', sans-serif; font-weight: 400; color: rgba(255,255,255,0.45); margin-top: 2px; letter-spacing: 0.06em; text-transform: uppercase; }
+nav a {
+  display: block;
+  padding: 7px 20px;
+  color: rgba(255,255,255,0.6);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s;
+  border-left: 2px solid transparent;
+}
+nav a:hover { color: #fff; background: rgba(255,255,255,0.07); }
+nav a.active { color: #fff; border-left-color: #d4a73a; background: rgba(255,255,255,0.08); }
+nav .nav-section { font-size: 9px; font-weight: 600; color: rgba(255,255,255,0.28); letter-spacing: 0.1em; text-transform: uppercase; padding: 16px 20px 4px; }
+
+/* ── MAIN ─────────────────────────────────────────── */
+main { padding: 0; max-width: 900px; }
+
+/* ── HERO ─────────────────────────────────────────── */
+.hero {
+  background: var(--navy);
+  color: #fff;
+  padding: 52px 56px 44px;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -60px; right: -60px;
+  width: 320px; height: 320px;
+  background: radial-gradient(circle, rgba(83,74,183,0.3) 0%, transparent 70%);
+  pointer-events: none;
+}
+.hero-label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.45); margin-bottom: 12px; }
+.hero h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.18;
+  color: #fff;
+  margin-bottom: 14px;
+  letter-spacing: -0.01em;
+  max-width: 480px;
+}
+.hero p { color: rgba(255,255,255,0.65); font-size: 14px; line-height: 1.65; max-width: 520px; }
+.hero-stats {
+  display: flex;
+  gap: 32px;
+  margin-top: 36px;
+  padding-top: 28px;
+  border-top: 1px solid rgba(255,255,255,0.12);
+}
+.stat { }
+.stat-num { font-family: 'IBM Plex Mono', monospace; font-size: 28px; font-weight: 500; color: #d4a73a; line-height: 1; }
+.stat-label { font-size: 10px; color: rgba(255,255,255,0.45); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 4px; }
+
+/* ── SECTIONS ─────────────────────────────────────── */
+section { padding: 52px 56px; border-bottom: 1px solid var(--border); }
+section:last-child { border-bottom: none; }
+.section-label {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+}
+.section-label::before { content: ''; display: inline-block; width: 18px; height: 2px; background: var(--navy); border-radius: 1px; }
+h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 24px; font-weight: 700; color: var(--navy);
+  margin-bottom: 8px; line-height: 1.25; letter-spacing: -0.01em;
+}
+.section-intro { color: var(--text-dim); font-size: 13.5px; line-height: 1.7; margin-bottom: 28px; max-width: 640px; }
+
+/* ── INCONSISTÊNCIAS TABLE ────────────────────────── */
+.table-wrap { overflow-x: auto; border-radius: var(--r-lg); border: 1px solid var(--border-strong); }
+table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 13px; }
+thead { background: var(--navy); }
+thead th { color: rgba(255,255,255,0.85); font-weight: 600; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 10px 14px; text-align: left; white-space: nowrap; }
+tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s; }
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: var(--surface-2); }
+tbody td { padding: 11px 14px; vertical-align: top; color: var(--text); line-height: 1.5; }
+td:first-child { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-muted); }
+.tag {
+  display: inline-flex; align-items: center; height: var(--tag-h);
+  padding: 0 7px; border-radius: 4px; font-size: 10px; font-weight: 600; white-space: nowrap;
+}
+.tag-alto { background: var(--red-bg); color: var(--red); }
+.tag-medio { background: var(--amber-bg); color: var(--amber); }
+.tag-baixo { background: var(--blue-bg); color: var(--navy); }
+.tag-dup { background: #ede9ff; color: var(--purple); }
+.tag-nome { background: var(--surface-2); color: var(--text-dim); }
+.tag-pilar { background: #e8f5f1; color: var(--green); }
+.tag-local { background: #fff7ed; color: #c2410c; }
+
+/* ── PROJECT TREE ─────────────────────────────────── */
+.projects-grid { display: flex; flex-direction: column; gap: 24px; }
+
+.project-card {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.project-header {
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s;
+}
+.project-header:hover { background: var(--surface-2); }
+.project-icon {
+  width: 36px; height: 36px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; flex-shrink: 0;
+  font-family: 'IBM Plex Mono', monospace; font-weight: 500; font-size: 12px;
+}
+.icon-navy { background: #dbe8f0; color: var(--navy); }
+.icon-purple { background: #ede9ff; color: var(--purple); }
+.icon-green { background: #e0f2ec; color: var(--green); }
+
+.project-meta { flex: 1; min-width: 0; }
+.project-name { font-weight: 600; font-size: 15px; color: var(--text); line-height: 1.3; }
+.project-note { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+.project-toggle { color: var(--text-muted); font-size: 18px; transition: transform 0.2s; }
+.project-card.open .project-toggle { transform: rotate(90deg); }
+
+.modules { display: none; padding: 4px 0 8px; }
+.project-card.open .modules { display: block; }
+
+.module {
+  margin: 0 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.module-header {
+  padding: 10px 16px;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  font-weight: 600; font-size: 13px; color: var(--navy);
+}
+.module-header:hover { background: #e8ecef; }
+.module-num { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted); width: 24px; flex-shrink: 0; }
+.module-badge { margin-left: auto; }
+.module-new { background: #fff3cd; color: #856404; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; letter-spacing: 0.05em; text-transform: uppercase; }
+.module-consolidated { background: #e0f2ec; color: var(--green); font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; letter-spacing: 0.05em; text-transform: uppercase; }
+
+.products { padding: 8px 16px 12px; }
+.product-group { margin-bottom: 10px; }
+.product-name { font-size: 12px; font-weight: 600; color: var(--purple); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+.product-name::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--purple); flex-shrink: 0; }
+.activities { list-style: none; padding-left: 14px; }
+.activities li {
+  font-size: 12px; color: var(--text-dim); padding: 2px 0;
+  display: flex; align-items: center; gap: 7px;
+}
+.activities li::before { content: '—'; color: var(--border-strong); flex-shrink: 0; }
+.status-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+}
+.dot-uso { background: var(--green); }
+.dot-andamento { background: #3b82f6; }
+.dot-revisao { background: var(--amber); }
+.dot-pronto { background: #9ca3af; }
+.dot-dev { background: #8b5cf6; }
+
+.status-label { font-size: 10px; color: var(--text-muted); }
+
+/* ── LEGEND ───────────────────────────────────────── */
+.legend {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 12px 16px;
+  margin-bottom: 24px;
+}
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-dim); }
+
+/* ── CHANGES TABLE ───────────────────────────────── */
+.change-list { display: flex; flex-direction: column; gap: 12px; }
+.change-item {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 14px 18px;
+  display: grid; grid-template-columns: auto 1fr;
+  gap: 12px 16px; align-items: start;
+}
+.change-num {
+  font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted);
+  background: var(--surface-2); border-radius: 4px; padding: 3px 6px; white-space: nowrap;
+}
+.change-content { min-width: 0; }
+.change-title { font-weight: 600; font-size: 13px; color: var(--text); margin-bottom: 3px; }
+.change-desc { font-size: 12.5px; color: var(--text-dim); line-height: 1.55; }
+.change-why { font-size: 11.5px; color: var(--navy); background: var(--blue-bg); border-radius: 4px; padding: 5px 9px; margin-top: 7px; }
+.change-why strong { font-weight: 600; }
+
+/* ── PLATFORM ARCH ───────────────────────────────── */
+.arch-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.arch-header {
+  background: var(--navy);
+  padding: 12px 20px;
+  display: flex; align-items: center; gap: 10px;
+}
+.arch-header span { font-size: 11px; color: rgba(255,255,255,0.6); }
+.arch-dots { display: flex; gap: 5px; }
+.arch-dot { width: 10px; height: 10px; border-radius: 50%; }
+.d1 { background: rgba(255,255,255,0.2); }
+.d2 { background: rgba(255,255,255,0.2); }
+.d3 { background: rgba(255,255,255,0.2); }
+.arch-body { padding: 24px; }
+
+.company-block {
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.company-bar {
+  background: #1a2e44; color: #fff;
+  padding: 10px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 13px; font-weight: 600;
+}
+.company-bar span { font-size: 11px; color: rgba(255,255,255,0.45); font-weight: 400; }
+.tabs-row {
+  display: flex; border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.tab {
+  padding: 8px 16px; font-size: 12px; font-weight: 500;
+  color: var(--text-dim); border-bottom: 2px solid transparent; cursor: pointer;
+}
+.tab.active { color: var(--navy); border-bottom-color: var(--navy); background: var(--surface); }
+.company-content { padding: 16px; }
+
+.projects-selector {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.proj-chip {
+  padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
+  border: 1.5px solid var(--border-strong); cursor: pointer; transition: all 0.12s;
+  color: var(--text-dim);
+}
+.proj-chip.active {
+  background: var(--navy); color: #fff; border-color: var(--navy);
+}
+.proj-chip span { font-size: 10px; opacity: 0.7; }
+
+.kanban-cols {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+  font-size: 11px;
+}
+.kanban-col-head {
+  background: var(--surface-2); border-radius: 6px 6px 0 0;
+  padding: 7px 10px; font-weight: 600; font-size: 11px; color: var(--navy);
+  border: 1px solid var(--border); border-bottom: none;
+}
+.kanban-col-body {
+  border: 1px solid var(--border); border-radius: 0 0 6px 6px;
+  padding: 6px; min-height: 80px; background: #fbf9f7;
+}
+.k-card {
+  background: #fff; border: 1px solid var(--border); border-radius: 5px;
+  padding: 5px 8px; font-size: 10.5px; color: var(--text-dim); margin-bottom: 4px;
+  border-left: 3px solid var(--border-strong);
+}
+.k-card.navy { border-left-color: var(--navy); }
+.k-card.purple { border-left-color: var(--purple); }
+.k-card.green { border-left-color: var(--green); }
+
+.vg-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  margin-top: 4px;
+}
+.vg-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 12px 14px;
+}
+.vg-card-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; }
+.vg-card-val { font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 500; color: var(--navy); }
+.vg-card-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+.callout {
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf9 100%);
+  border: 1px solid rgba(0,61,102,0.15);
+  border-radius: var(--r-lg);
+  padding: 18px 22px;
+  margin-top: 28px;
+  display: flex; gap: 14px; align-items: flex-start;
+}
+.callout-icon { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
+.callout-title { font-weight: 600; font-size: 13.5px; color: var(--navy); margin-bottom: 5px; }
+.callout-text { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+.callout-text strong { color: var(--navy); font-weight: 600; }
+
+.evolution-box {
+  background: var(--gold-bg);
+  border: 1px solid rgba(196,137,26,0.25);
+  border-radius: var(--r);
+  padding: 14px 18px;
+  margin-top: 20px;
+  font-size: 13px;
+  color: #5a3e07;
+  line-height: 1.6;
+}
+.evolution-box strong { color: var(--gold); font-weight: 600; }
+
+@media (max-width: 700px) {
+  body { grid-template-columns: 1fr; }
+  nav { display: none; }
+  main { max-width: 100%; }
+  section { padding: 36px 24px; }
+  .hero { padding: 36px 24px; }
+  .hero h1 { font-size: 24px; }
+  .hero-stats { flex-wrap: wrap; gap: 20px; }
+  .kanban-cols { grid-template-columns: repeat(2, 1fr); }
+  .vg-grid { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">GoNext <span>Portfólio de Produtos</span></div>
+  <div class="nav-section">Análise</div>
+  <a href="#inconsistencias" class="active">Inconsistências</a>
+  <a href="#estrutura">Estrutura Reorganizada</a>
+  <a href="#mudancas">Mudanças &amp; Justificativas</a>
+  <div class="nav-section">Plataforma</div>
+  <a href="#arquitetura">Arquitetura na Plataforma</a>
+  <a href="#evolucao">Evolução da Governança</a>
+</nav>
+
+<main>
+
+<!-- ── HERO ────────────────────────────────────────── -->
+<div class="hero">
+  <div class="hero-label">Análise de Portfólio · Julho 2026</div>
+  <h1>Reorganização da Arquitetura de Produtos GoNext</h1>
+  <p>Reestruturação da hierarquia Projeto → Módulo → Produto → Atividades para servir como base da nova plataforma, preservando toda a lógica de negócio existente e eliminando inconsistências identificadas.</p>
+  <div class="hero-stats">
+    <div class="stat"><div class="stat-num">3</div><div class="stat-label">Projetos propostos</div></div>
+    <div class="stat"><div class="stat-num">14</div><div class="stat-label">Módulos organizados</div></div>
+    <div class="stat"><div class="stat-num">11</div><div class="stat-label">Inconsistências mapeadas</div></div>
+    <div class="stat"><div class="stat-num">4→3</div><div class="stat-label">Pilares consolidados</div></div>
+  </div>
+</div>
+
+<!-- ── INCONSISTÊNCIAS ─────────────────────────────── -->
+<section id="inconsistencias">
+  <div class="section-label">Entrega 2</div>
+  <h2>Inconsistências Identificadas</h2>
+  <p class="section-intro">
+    Onze inconsistências foram identificadas na estrutura atual, agrupadas em três categorias: duplicações de conteúdo (maior risco de manutenção), alocações incorretas de itens, e nomenclaturas inconsistentes.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Tipo</th>
+          <th>Descrição</th>
+          <th>Impacto</th>
+          <th>Recomendação</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>I-01</td>
+          <td><span class="tag tag-dup">Duplicação</span></td>
+          <td><strong>"Plano de Sucessão"</strong> aparece como módulo em 4 contextos (Gov. Corporativa, Gov. Familiar, Programa de Sucessão, Pessoas) com as mesmas 5 atividades — Assessment, PDI, Acompanhamento, Coach, Prontidão</td>
+          <td><span class="tag tag-alto">Alto</span></td>
+          <td>Consolidar em Projeto "Programa de Sucessão" com módulo único reutilizável</td>
+        </tr>
+        <tr>
+          <td>I-02</td>
+          <td><span class="tag tag-dup">Duplicação</span></td>
+          <td><strong>"Diagnóstico do ambiente de Governança"</strong> duplicado em 3 frentes com atividades praticamente idênticas (Mapeamento, Recomendações, Matriz de evolução, Estrutura sugerida)</td>
+          <td><span class="tag tag-alto">Alto</span></td>
+          <td>Criar módulo de Diagnóstico padronizado em cada projeto, com variante corporativa e familiar</td>
+        </tr>
+        <tr>
+          <td>I-03</td>
+          <td><span class="tag tag-local">Local incorreto</span></td>
+          <td><strong>"Conselho de Família" e "Conselho de Herdeiros"</strong> listados dentro de "Estruturação de Governança Corporativa" — são órgãos exclusivamente familiares</td>
+          <td><span class="tag tag-medio">Médio</span></td>
+          <td>Mover exclusivamente para Módulo de Órgãos da Governança Familiar</td>
+        </tr>
+        <tr>
+          <td>I-04</td>
+          <td><span class="tag tag-dup">Duplicação</span></td>
+          <td><strong>"Family Office"</strong> aparece como atividade em Órgãos da Gov. Familiar E como pacote completo na frente "Patrimônio" (dentro de Sucessão)</td>
+          <td><span class="tag tag-medio">Médio</span></td>
+          <td>Centralizar em Gov. Familiar como módulo próprio "Family Office", removendo de Sucessão/Patrimônio</td>
+        </tr>
+        <tr>
+          <td>I-05</td>
+          <td><span class="tag tag-dup">Duplicação</span></td>
+          <td><strong>"PDGC - Plano Diretor de Governança Corporativa"</strong> aparece tanto em Governança Corporativa quanto como pacote em Sucessão</td>
+          <td><span class="tag tag-alto">Alto</span></td>
+          <td>Pertence somente ao Projeto de Governança Corporativa; Sucessão deve incluir como dependência, não duplicar</td>
+        </tr>
+        <tr>
+          <td>I-06</td>
+          <td><span class="tag tag-pilar">Pilar redundante</span></td>
+          <td><strong>"Evolução da Governança"</strong> é essencialmente o segundo ciclo de Governança Corporativa, com atividades de "revisão" do que já foi estruturado. Não justifica ser um pilar separado</td>
+          <td><span class="tag tag-alto">Alto</span></td>
+          <td>Tratar como fase/ciclo dentro do Projeto de Governança (modo "evolução"), eliminando a duplicação</td>
+        </tr>
+        <tr>
+          <td>I-07</td>
+          <td><span class="tag tag-pilar">Pilar redundante</span></td>
+          <td><strong>Pilar "Pessoas"</strong> duplica quase completamente o Programa de Sucessão Empresarial (mesmas atividades em "Desenvolvimento Individual" = "Plano de Sucessão")</td>
+          <td><span class="tag tag-alto">Alto</span></td>
+          <td>Unificar em Projeto "Programa de Sucessão", absorvendo o conteúdo de Pessoas</td>
+        </tr>
+        <tr>
+          <td>I-08</td>
+          <td><span class="tag tag-nome">Nomenclatura</span></td>
+          <td><strong>"Estruturação da Governança Organizacional"</strong> (em Gov. Corporativa) vs <strong>"Estruturação da Governança Corporativa"</strong> (em Sucessão) — mesmo conceito, dois nomes</td>
+          <td><span class="tag tag-baixo">Baixo</span></td>
+          <td>Padronizar para "Estruturação da Governança Corporativa" em todos os contextos</td>
+        </tr>
+        <tr>
+          <td>I-09</td>
+          <td><span class="tag tag-nome">Nomenclatura</span></td>
+          <td><strong>"Estruturação dos Órgãos da Governança"</strong> vs <strong>"Reestruturação dos Órgãos de Governança"</strong> — mesmo módulo com prefixos diferentes dependendo do ciclo</td>
+          <td><span class="tag tag-baixo">Baixo</span></td>
+          <td>Usar "Estruturação" no ciclo 1 e "Reestruturação" no ciclo 2 (Evolução), com nomenclatura explícita de fase</td>
+        </tr>
+        <tr>
+          <td>I-10</td>
+          <td><span class="tag tag-nome">Nomenclatura</span></td>
+          <td><strong>"Orientações"</strong> como nome de módulo é genérico e não descreve o conteúdo (Sumário Executivo, Presidente de Conselho, Secretariado)</td>
+          <td><span class="tag tag-baixo">Baixo</span></td>
+          <td>Renomear para "Guias e Orientações para Lideranças" para maior clareza</td>
+        </tr>
+        <tr>
+          <td>I-11</td>
+          <td><span class="tag tag-dup">Duplicação</span></td>
+          <td><strong>"Academia de Desenvolvimento da Família Empresária"</strong> listada em dois pilares diferentes: Programa de Sucessão Empresarial e Pessoas/Desenvolvimento Individual</td>
+          <td><span class="tag tag-medio">Médio</span></td>
+          <td>Consolidar em Programa de Sucessão, módulo Desenvolvimento de Lideranças</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ── ESTRUTURA REORGANIZADA ─────────────────────── -->
+<section id="estrutura">
+  <div class="section-label">Entrega 1</div>
+  <h2>Estrutura Reorganizada</h2>
+  <p class="section-intro">
+    Os 4 pilares originais foram consolidados em <strong>3 Projetos</strong> independentes, cada um com seus módulos, produtos e atividades. Clique nos projetos para expandir.
+  </p>
+
+  <div class="legend">
+    <div class="legend-item"><span class="status-dot dot-uso"></span> Em uso</div>
+    <div class="legend-item"><span class="status-dot dot-andamento"></span> Nova versão em andamento</div>
+    <div class="legend-item"><span class="status-dot dot-revisao"></span> Em revisão</div>
+    <div class="legend-item"><span class="status-dot dot-pronto"></span> Pronto, não usado</div>
+    <div class="legend-item"><span class="status-dot dot-dev"></span> Em desenvolvimento</div>
+    <div class="legend-item" style="margin-left:auto"><span class="tag tag-dup" style="height:auto;padding:2px 6px">Novo</span> Módulo elevado/criado</div>
+    <div class="legend-item"><span class="tag tag-pilar" style="height:auto;padding:2px 6px">Consolidado</span> Unificado de vários locais</div>
+  </div>
+
+  <div class="projects-grid">
+
+    <!-- PROJETO 1: GOVERNANÇA CORPORATIVA -->
+    <div class="project-card open" onclick="this.classList.toggle('open')">
+      <div class="project-header">
+        <div class="project-icon icon-navy">P1</div>
+        <div class="project-meta">
+          <div class="project-name">Governança Corporativa</div>
+          <div class="project-note">Baseado em: Estruturação de Governança Corporativa + Evolução da Governança (consolidados)</div>
+        </div>
+        <div class="project-toggle">›</div>
+      </div>
+      <div class="modules">
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">1.1</span> Diagnóstico de Governança</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Indicadores Corporativos</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Indicador de Governança Corporativa e Sucessão</li>
+                <li><span class="status-dot dot-uso"></span>Indicador de maturidade: redes, associações, franquias etc.</li>
+                <li><span class="status-dot dot-pronto"></span>Indicador: relação investidor e investidas</li>
+              </ul>
+            </div>
+            <div class="product-group">
+              <div class="product-name">Diagnóstico do Ambiente</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Mapeamento do cenário atual da governança</li>
+                <li><span class="status-dot dot-uso"></span>Recomendações para estruturação da governança</li>
+                <li><span class="status-dot dot-uso"></span>Matriz de evolução da governança</li>
+                <li><span class="status-dot dot-uso"></span>Estrutura sugerida de governança</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">1.2</span> Plano Diretor de Governança</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">PDGC — Plano Diretor de Governança Corporativa</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-andamento"></span>PDGC — Plano Diretor de Governança Corporativa <span class="status-label">(nova versão)</span></li>
+                <li><span class="status-dot dot-uso"></span>Definição de Papéis e Responsabilidades</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">1.3</span> Órgãos de Governança</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Conselhos e Comitês</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Conselho de Sócios</li>
+                <li><span class="status-dot dot-uso"></span>Conselho Consultivo</li>
+                <li><span class="status-dot dot-uso"></span>Conselho de Administração</li>
+                <li><span class="status-dot dot-uso"></span>Comitê de Gestão</li>
+                <li><span class="status-dot dot-uso"></span>Comitê Estratégico</li>
+                <li><span class="status-dot dot-revisao"></span>Matriz de Priorização de Conselho</li>
+                <li><span class="status-dot dot-uso"></span>Reunião Modelo de Conselhos</li>
+                <li><span class="status-dot dot-uso"></span>Alocação de Conselheiros</li>
+              </ul>
+            </div>
+            <div class="product-group">
+              <div class="product-name">Serviços de Governança</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-dev"></span>CGO — Chief Governance Officer</li>
+                <li><span class="status-dot dot-uso"></span>Secretariado como Serviço</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">1.4</span> Avaliação de Desempenho <span class="module-badge"><span class="module-new">Novo módulo</span></span></div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Avaliações do Conselho</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-dev"></span>Avaliação de Desempenho do Conselho</li>
+                <li><span class="status-dot dot-dev"></span>Avaliação de Desempenho do Conselheiro</li>
+                <li><span class="status-dot dot-dev"></span>Avaliação do Presidente do Conselho</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">1.5</span> Guias e Orientações para Lideranças</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Orientações</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Sumário Executivo</li>
+                <li><span class="status-dot dot-uso"></span>Orientações para Presidente de Conselho <span class="status-label">(revisar)</span></li>
+                <li><span class="status-dot dot-uso"></span>Secretariado</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- PROJETO 2: GOVERNANÇA FAMILIAR -->
+    <div class="project-card open" onclick="this.classList.toggle('open')">
+      <div class="project-header">
+        <div class="project-icon icon-purple">P2</div>
+        <div class="project-meta">
+          <div class="project-name">Governança Familiar</div>
+          <div class="project-note">Baseado em: Estruturação de Governança Familiar + Family Office (consolidados)</div>
+        </div>
+        <div class="project-toggle">›</div>
+      </div>
+      <div class="modules">
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">2.1</span> Diagnóstico de Governança Familiar</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Indicadores Familiares</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-andamento"></span>Indicador de Governança e Sucessão Familiar <span class="status-label">(criar nova versão)</span></li>
+              </ul>
+            </div>
+            <div class="product-group">
+              <div class="product-name">Diagnóstico do Ambiente Familiar</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Mapeamento do cenário atual da governança familiar</li>
+                <li><span class="status-dot dot-uso"></span>Recomendações para estruturação familiar</li>
+                <li><span class="status-dot dot-uso"></span>Matriz de evolução da governança</li>
+                <li><span class="status-dot dot-uso"></span>Estrutura sugerida de governança familiar</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">2.2</span> Plano Diretor de Governança Familiar</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">PDGF — Plano Diretor de Governança Familiar</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-andamento"></span>PDGF — Dimensões Propriedade e Família <span class="status-label">(nova versão)</span></li>
+                <li><span class="status-dot dot-uso"></span>Definição de Papéis e Responsabilidades Familiar</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">2.3</span> Órgãos de Governança Familiar</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Conselhos Familiares</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Conselho de Família</li>
+                <li><span class="status-dot dot-uso"></span>Conselho de Herdeiros</li>
+                <li><span class="status-dot dot-uso"></span>Reunião Modelo de Conselhos</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">2.4</span> Family Office <span class="module-badge"><span class="module-consolidated">Consolidado</span></span></div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Estruturação do Family Office</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-dev"></span>Family Office</li>
+                <li><span class="status-dot dot-dev"></span>PDGC do Family Office</li>
+                <li><span class="status-dot dot-dev"></span>Definição de Papéis e Responsabilidades do FO</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">2.5</span> Guias e Orientações Familiares</div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Orientações para Liderança Familiar</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-andamento"></span>Sumário Executivo <span class="status-label">(criar nova versão)</span></li>
+                <li><span class="status-dot dot-andamento"></span>Orientações para Presidente de Conselho <span class="status-label">(criar nova versão)</span></li>
+                <li><span class="status-dot dot-uso"></span>Secretariado</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- PROJETO 3: PROGRAMA DE SUCESSÃO -->
+    <div class="project-card open" onclick="this.classList.toggle('open')">
+      <div class="project-header">
+        <div class="project-icon icon-green">P3</div>
+        <div class="project-meta">
+          <div class="project-name">Programa de Sucessão</div>
+          <div class="project-note">Consolidado de: Pilar Sucessão + Pilar Pessoas + módulos de Plano de Sucessão duplicados</div>
+        </div>
+        <div class="project-toggle">›</div>
+      </div>
+      <div class="modules">
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">3.1</span> Diagnóstico de Maturidade <span class="module-badge"><span class="module-consolidated">Consolidado</span></span></div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Indicadores de Sucessão</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-pronto"></span>Indicador de Maturidade de Sucessão</li>
+                <li><span class="status-dot dot-pronto"></span>Indicador de Prontidão da Sucessão</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">3.2</span> Assessment e Desenvolvimento Individual <span class="module-badge"><span class="module-consolidated">Consolidado</span></span></div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Assessment</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-andamento"></span>Assessment <span class="status-label">(nova versão)</span></li>
+              </ul>
+            </div>
+            <div class="product-group">
+              <div class="product-name">PDI — Plano de Desenvolvimento Individual</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-andamento"></span>PDI <span class="status-label">(nova versão)</span></li>
+                <li><span class="status-dot dot-uso"></span>Acompanhamento do PDI</li>
+              </ul>
+            </div>
+            <div class="product-group">
+              <div class="product-name">Mentoria e Coaching</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-uso"></span>Coach e Mentorias</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="module-header"><span class="module-num">3.3</span> Desenvolvimento de Lideranças <span class="module-badge"><span class="module-consolidated">Consolidado</span></span></div>
+          <div class="products">
+            <div class="product-group">
+              <div class="product-name">Trilhas por Perfil</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-dev"></span>Desenvolvimento de Gestores</li>
+                <li><span class="status-dot dot-dev"></span>Desenvolvimento de Herdeiros e Sucessores</li>
+                <li><span class="status-dot dot-dev"></span>Desenvolvimento de Conselheiros</li>
+                <li><span class="status-dot dot-dev"></span>Desenvolvimento de Presidentes de Conselho</li>
+                <li><span class="status-dot dot-dev"></span>Desenvolvimento de Sócios e Acionistas</li>
+              </ul>
+            </div>
+            <div class="product-group">
+              <div class="product-name">Academia</div>
+              <ul class="activities">
+                <li><span class="status-dot dot-dev"></span>Academia de Desenvolvimento da Família Empresária</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <div class="evolution-box">
+    <strong>Sobre "Evolução da Governança":</strong> Em vez de existir como um quarto projeto, ela é tratada como um <strong>segundo ciclo/fase</strong> dentro dos Projetos 1 e 2. Quando um projeto atinge maturidade suficiente, ele entra em "modo evolução" — os módulos de "Estruturação" passam a "Revisão", e os módulos de Avaliação de Desempenho ficam disponíveis. Isso elimina a duplicação e mantém todo o histórico da empresa em um único lugar por projeto.
+  </div>
+</section>
+
+<!-- ── MUDANÇAS ────────────────────────────────────── -->
+<section id="mudancas">
+  <div class="section-label">Entrega 3 — Arquitetura de Informação</div>
+  <h2>Mudanças e Justificativas</h2>
+  <p class="section-intro">
+    As principais decisões de reorganização e os motivos por trás de cada uma.
+  </p>
+
+  <div class="change-list">
+
+    <div class="change-item">
+      <span class="change-num">Decisão 01</span>
+      <div class="change-content">
+        <div class="change-title">Consolidar os 4 pilares em 3 projetos</div>
+        <div class="change-desc">Os pilares "Governança" e "Sucessão" tinham sobreposição massiva. "Pessoas" duplicava "Sucessão". A separação original por pilar criava silos de manutenção sem benefício real para o cliente ou para o operador. Com 3 projetos independentes, uma empresa pode contratar qualquer combinação: só Corporativo, Corporativo + Familiar, todos os três.</div>
+        <div class="change-why"><strong>Por quê:</strong> Um cliente não pensa "vou contratar o pilar Pessoas" — ele pensa "preciso desenvolver meus herdeiros". Esse produto faz parte do Programa de Sucessão.</div>
+      </div>
+    </div>
+
+    <div class="change-item">
+      <span class="change-num">Decisão 02</span>
+      <div class="change-content">
+        <div class="change-title">Plano de Sucessão como projeto próprio, não módulo de outros</div>
+        <div class="change-desc">Assessment, PDI e Coaching apareciam como módulo dentro de Governança Corporativa, Governança Familiar e Pessoas. Ao virar um projeto independente (Programa de Sucessão), ele pode ser contratado sozinho ou como complemento a qualquer projeto de governança — sem duplicar atividades no banco de dados.</div>
+        <div class="change-why"><strong>Por quê:</strong> Na plataforma, isso evita que a mesma atividade "Assessment" apareça 3 vezes no kanban da empresa. Uma instância, um histórico.</div>
+      </div>
+    </div>
+
+    <div class="change-item">
+      <span class="change-num">Decisão 03</span>
+      <div class="change-content">
+        <div class="change-title">Criar módulo "Avaliação de Desempenho" em Governança Corporativa</div>
+        <div class="change-desc">As três avaliações (Conselho, Conselheiro, Presidente do Conselho) estavam perdidas como atividades dentro do módulo de Reestruturação de Órgãos. São produtos distintos com lógica própria — merecem um módulo dedicado que pode ser ativado quando o cliente está pronto para essa etapa.</div>
+        <div class="change-why"><strong>Por quê:</strong> Na plataforma, permite criar um "gate" de maturidade — o módulo de Avaliação só fica visível quando os Órgãos já estão estruturados. Facilita o upsell consultivo.</div>
+      </div>
+    </div>
+
+    <div class="change-item">
+      <span class="change-num">Decisão 04</span>
+      <div class="change-content">
+        <div class="change-title">Consolidar Family Office em Governança Familiar</div>
+        <div class="change-desc">O Family Office existia como atividade (Gov. Familiar) e como frente completa (Patrimônio, dentro de Sucessão). Conceptualmente, Family Office é um órgão da estrutura familiar — pertence ao projeto de Governança Familiar como módulo opcional, não ao Programa de Sucessão.</div>
+        <div class="change-why"><strong>Por quê:</strong> Evita confusão sobre qual "instância" de Family Office usar. Centraliza toda a produção e documentação do FO em um único local.</div>
+      </div>
+    </div>
+
+    <div class="change-item">
+      <span class="change-num">Decisão 05</span>
+      <div class="change-content">
+        <div class="change-title">Evolução da Governança como "fase", não projeto</div>
+        <div class="change-desc">Em vez de duplicar todos os módulos com prefixo "Revisão/Reestruturação", a plataforma modela a Evolução como uma segunda fase do projeto existente. O projeto de Gov. Corporativa tem dois modos: Estruturação (ciclo 1) e Evolução (ciclo 2). Os módulos mudam de nome mas o projeto permanece o mesmo, com histórico contínuo.</div>
+        <div class="change-why"><strong>Por quê:</strong> O cliente já existe na plataforma com seu histórico — não faz sentido criar um "novo projeto" quando ele está renovando o contrato de governança. A continuidade é um diferencial consultivo.</div>
+      </div>
+    </div>
+
+    <div class="change-item">
+      <span class="change-num">Decisão 06</span>
+      <div class="change-content">
+        <div class="change-title">Padronizar nomenclaturas de módulos equivalentes</div>
+        <div class="change-desc">Unificar: "Diagnóstico do ambiente de Governança e Sucessão" → "Diagnóstico de Governança [Corporativa/Familiar]". Unificar: "Estruturação da Governança Organizacional" → "Plano Diretor de Governança". Renomear: "Orientações" → "Guias e Orientações para Lideranças".</div>
+        <div class="change-why"><strong>Por quê:</strong> Na visão do cliente, os nomes precisam ser auto-explicativos. "Diagnóstico de Governança Corporativa" é mais claro do que "Diagnóstico do ambiente de Governança e Sucessão".</div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── ARQUITETURA NA PLATAFORMA ──────────────────── -->
+<section id="arquitetura">
+  <div class="section-label">Entrega 4 — Proposta de Plataforma</div>
+  <h2>Arquitetura na Plataforma (Backoffice)</h2>
+  <p class="section-intro">
+    Como a nova estrutura aparece dentro da visão de empresa no Backoffice, preservando as abas existentes (Plano, Cronograma, Documentos, Consultor) e adicionando suporte a múltiplos projetos.
+  </p>
+
+  <div class="arch-wrap">
+    <div class="arch-header">
+      <div class="arch-dots"><div class="arch-dot d1"></div><div class="arch-dot d2"></div><div class="arch-dot d3"></div></div>
+      <span>/empresas/plantar-alimentos — Visão Backoffice</span>
+    </div>
+    <div class="arch-body">
+
+      <!-- VISÃO GERAL -->
+      <div class="company-block">
+        <div class="company-bar">
+          Plantar Alimentos S/A
+          <span>3 projetos ativos</span>
+        </div>
+        <div class="tabs-row">
+          <div class="tab active">Visão Geral</div>
+          <div class="tab">Plano</div>
+          <div class="tab">Cronograma</div>
+          <div class="tab">Documentos</div>
+          <div class="tab">Consultor</div>
+        </div>
+        <div class="company-content">
+          <div style="font-size:12px;font-weight:600;color:var(--text-dim);margin-bottom:10px;">Projetos da empresa</div>
+          <div class="vg-grid">
+            <div class="vg-card">
+              <div class="vg-card-label">Governança Corporativa</div>
+              <div class="vg-card-val" style="color:var(--navy)">68%</div>
+              <div class="vg-card-sub">Fase: Estruturação · Ciclo 1</div>
+            </div>
+            <div class="vg-card">
+              <div class="vg-card-label">Governança Familiar</div>
+              <div class="vg-card-val" style="color:var(--purple)">34%</div>
+              <div class="vg-card-sub">Fase: Estruturação · Ciclo 1</div>
+            </div>
+            <div class="vg-card">
+              <div class="vg-card-label">Prog. de Sucessão</div>
+              <div class="vg-card-val" style="color:var(--green)">12%</div>
+              <div class="vg-card-sub">Fase: Assessment em andamento</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PLANO COM SELETOR DE PROJETO -->
+      <div class="company-block">
+        <div class="company-bar">
+          Plantar Alimentos S/A
+          <span>aba: Plano</span>
+        </div>
+        <div class="tabs-row">
+          <div class="tab">Visão Geral</div>
+          <div class="tab active">Plano</div>
+          <div class="tab">Cronograma</div>
+          <div class="tab">Documentos</div>
+          <div class="tab">Consultor</div>
+        </div>
+        <div class="company-content">
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;font-weight:500;">Projeto ativo:</div>
+          <div class="projects-selector">
+            <div class="proj-chip active">Governança Corporativa</div>
+            <div class="proj-chip">Governança Familiar</div>
+            <div class="proj-chip">Prog. de Sucessão</div>
+          </div>
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;font-weight:500;">Kanban por módulo (Gov. Corporativa):</div>
+          <div class="kanban-cols">
+            <div>
+              <div class="kanban-col-head">Diagnóstico</div>
+              <div class="kanban-col-body">
+                <div class="k-card navy">Indicadores Corporativos</div>
+                <div class="k-card navy">Diagnóstico do Ambiente</div>
+              </div>
+            </div>
+            <div>
+              <div class="kanban-col-head">Plano Diretor</div>
+              <div class="kanban-col-body">
+                <div class="k-card purple">PDGC</div>
+                <div class="k-card purple">Papéis e Resp.</div>
+              </div>
+            </div>
+            <div>
+              <div class="kanban-col-head">Órgãos</div>
+              <div class="kanban-col-body">
+                <div class="k-card navy">Conselhos</div>
+                <div class="k-card navy">Serviços Gov.</div>
+              </div>
+            </div>
+            <div>
+              <div class="kanban-col-head">Avaliação</div>
+              <div class="kanban-col-body">
+                <div class="k-card green">Avaliações</div>
+              </div>
+            </div>
+            <div>
+              <div class="kanban-col-head">Guias</div>
+              <div class="kanban-col-body">
+                <div class="k-card purple">Orientações</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="callout" style="margin-top:24px;">
+    <div class="callout-icon">💡</div>
+    <div>
+      <div class="callout-title">Impacto mínimo no que já foi construído</div>
+      <div class="callout-text">As abas <strong>Plano, Cronograma, Documentos e Consultor</strong> permanecem exatamente como estão. A mudança é a adição de um <strong>seletor de projeto</strong> no topo de cada aba — quando selecionado, filtra o conteúdo por projeto. A Visão Geral agrega os dados de todos os projetos da empresa. O kanban do Plano passa a usar os <strong>Módulos como colunas</strong>, em vez das colunas genéricas de status.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── EVOLUÇÃO DA GOVERNANÇA ─────────────────────── -->
+<section id="evolucao">
+  <div class="section-label">Detalhe</div>
+  <h2>Evolução da Governança como Fase</h2>
+  <p class="section-intro">
+    Em vez de um projeto separado, a "Evolução" é modelada como o segundo ciclo do projeto existente, mantendo continuidade de histórico.
+  </p>
+
+  <div class="arch-wrap">
+    <div class="arch-header">
+      <div class="arch-dots"><div class="arch-dot d1"></div><div class="arch-dot d2"></div><div class="arch-dot d3"></div></div>
+      <span>Ciclo de vida de um Projeto de Governança</span>
+    </div>
+    <div class="arch-body">
+      <div style="display:flex;gap:0;overflow-x:auto;">
+
+        <div style="flex:1;min-width:140px;border-right:1px dashed var(--border-strong);padding:16px;">
+          <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-muted);margin-bottom:8px;font-weight:600;">Ciclo 1 — Estruturação</div>
+          <div style="font-size:12px;color:var(--navy);font-weight:600;margin-bottom:10px;">Gov. Corporativa</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);">1.1 Diagnóstico</div>
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);">1.2 Plano Diretor</div>
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);">1.3 Órgãos</div>
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);">1.5 Orientações</div>
+          </div>
+        </div>
+
+        <div style="flex:1;min-width:140px;padding:16px;">
+          <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-muted);margin-bottom:8px;font-weight:600;">Ciclo 2 — Evolução</div>
+          <div style="font-size:12px;color:var(--navy);font-weight:600;margin-bottom:10px;">↻ Mesmo projeto</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);opacity:0.5;">1.1 Diagnóstico <span style="font-size:9px;">(revisão)</span></div>
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);">1.2 Revisão do Plano Diretor</div>
+            <div style="background:#dbe8f0;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--navy);">1.3 Reestruturação de Órgãos</div>
+            <div style="background:#e0f2ec;border-radius:5px;padding:6px 10px;font-size:11px;color:var(--green);font-weight:600;">1.4 Avaliação de Desempenho <span style="font-size:9px;opacity:0.7;">desbloqueado</span></div>
+          </div>
+        </div>
+
+      </div>
+      <div style="padding:14px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--text-dim);background:var(--gold-bg);">
+        <strong style="color:var(--gold);">Trigger de ciclo:</strong> quando o módulo 1.3 (Órgãos de Governança) atingir um percentual de conclusão definido, a plataforma oferece a opção de ativar o Ciclo 2. O histórico do Ciclo 1 fica acessível como referência, e o Cronograma é reaproveitado com novos marcos.
+      </div>
+    </div>
+  </div>
+
+  <div class="callout" style="margin-top:24px;background:linear-gradient(135deg,#ede9ff,#f0fdf9);">
+    <div class="callout-icon">🏗</div>
+    <div>
+      <div class="callout-title">Próximos passos sugeridos</div>
+      <div class="callout-text">
+        1. <strong>Validar a estrutura de 3 projetos</strong> com o time comercial — confirmar se os nomes fazem sentido para as propostas comerciais.<br>
+        2. <strong>Mapear dependências</strong> — definir quais módulos de Sucessão podem ser contratados sem um projeto de Governança ativo.<br>
+        3. <strong>Criar o modelo de dados</strong> do "seletor de projeto" na plataforma — o campo <code>projectId</code> em cards, documentos e reuniões.<br>
+        4. <strong>Definir o trigger de Evolução</strong> — percentual de conclusão, tempo mínimo, ou gatilho manual pelo consultor.<br>
+        5. <strong>Auditar os dados existentes</strong> das empresas atuais para migrar os cards do kanban para a nova estrutura de módulos.
+      </div>
+    </div>
+  </div>
+
+</section>
+
+</main>
+
+<script>
+// Scroll spy for nav
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('nav a');
+window.addEventListener('scroll', () => {
+  let current = '';
+  sections.forEach(s => {
+    if (window.scrollY >= s.offsetTop - 80) current = s.id;
+  });
+  navLinks.forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+  });
+});
+</script>
+</body>
+</html>
