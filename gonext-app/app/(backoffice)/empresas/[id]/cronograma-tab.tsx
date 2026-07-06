@@ -73,12 +73,17 @@ function RemarcarForm({
   )
 }
 
-export function CronogramaTab() {
+type ProjetoSeletor = { id: string; nome: string; cor: string }
+
+export function CronogramaTab({ projetos }: { projetos?: ProjetoSeletor[] }) {
   const { toast } = useToast()
   const params = useParams()
   const empresaId = String(params.id)
   const empresaAtual = empresasData[empresaId]
   const isNova = empresaAtual?.novo === true
+  const [projetoSelecionado, setProjetoSelecionado] = useState<string>(
+    () => projetos?.[0]?.id ?? ""
+  )
 
   // Fases compartilhadas com o Kanban via contexto
   const { cronogramaFases: fases, setCronogramaFases: setFases } = useKanban()
@@ -356,13 +361,43 @@ export function CronogramaTab() {
         },
       ]
 
+  const projetoAtivo = projetos?.find(p => p.id === projetoSelecionado) ?? projetos?.[0]
+
   return (
     <div className="p-5 space-y-4">
+      {/* Seletor de projeto */}
+      {projetos && projetos.length > 1 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] font-semibold text-muted-foreground shrink-0">Projeto:</span>
+          {projetos.map(p => (
+            <button
+              key={p.id}
+              onClick={() => setProjetoSelecionado(p.id)}
+              className={cn(
+                "flex items-center gap-1.5 px-3 h-7 rounded-full text-xs font-medium border transition-all duration-150",
+                projetoSelecionado === p.id
+                  ? "text-white border-transparent shadow-sm"
+                  : "bg-background text-muted-foreground border-border hover:border-foreground/30"
+              )}
+              style={projetoSelecionado === p.id ? { backgroundColor: p.cor, borderColor: p.cor } : {}}
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: projetoSelecionado === p.id ? "rgba(255,255,255,0.6)" : p.cor }}
+              />
+              {p.nome}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Fases e atividades */}
       <Card className="overflow-hidden">
         <div className="px-5 py-3 border-b border-border flex items-center justify-between">
           <div>
-            <p className="text-sm font-semibold">Cronograma do Projeto</p>
+            <p className="text-sm font-semibold">
+              Cronograma{projetoAtivo ? ` — ${projetoAtivo.nome}` : ""}
+            </p>
             <p className="text-[11px] text-muted-foreground mt-0.5">Fases e atividades previstas — clique no círculo para concluir</p>
           </div>
           <button

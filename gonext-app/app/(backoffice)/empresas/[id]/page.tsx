@@ -1714,7 +1714,9 @@ export default function EmpresaDetailPage() {
         <TabsContent value="resumo"><VisaoGeral empresa={empresa} phaseStats={phaseStats} /></TabsContent>
         <TabsContent value="projetos"><ProjetosTab onNovoProjeto={() => setNovoProjetoOpen(true)} /></TabsContent>
         <TabsContent value="atividades"><KanbanPlano initialCardId={null} /></TabsContent>
-        <TabsContent value="cronograma"><CronogramaTab /></TabsContent>
+        <TabsContent value="cronograma">
+          <CronogramaTab projetos={PROJETOS_GONEXT.map(p => ({ id: p.id, nome: p.nome, cor: p.cor }))} />
+        </TabsContent>
         <TabsContent value="reunioes"><ConsultorTab consultorNome={empresa.consultor} /></TabsContent>
         <TabsContent value="documentos"><EmpresaDocumentos /></TabsContent>
         <TabsContent value="usuarios"><UsuariosTab /></TabsContent>
