@@ -1247,11 +1247,10 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(
     initialCardId ? (PROJETOS_GONEXT[0]?.id ?? null) : null
   )
-  const [view, setView] = useState<"dashboard" | "modulos" | "cronograma" | "atividades" | "indicadores">(
+  const [view, setView] = useState<"dashboard" | "modulos" | "indicadores">(
     (() => {
       const v = searchParams.get("view")
-      if (v === "atividades" || v === "dashboard" || v === "modulos" || v === "cronograma" || v === "indicadores") return v
-      if (v === "plano") return "atividades"
+      if (v === "dashboard" || v === "modulos" || v === "indicadores") return v
       return "dashboard"
     })()
   )
@@ -1278,7 +1277,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
         </div>
         <div className="grid grid-cols-2 gap-4">
           {CNH_PROJETOS.map(p => (
-            <button key={p.id} onClick={() => { setSelectedId(p.id); setView("atividades") }} className="text-left group w-full">
+            <button key={p.id} onClick={() => { setSelectedId(p.id); setView("dashboard") }} className="text-left group w-full">
               <Card className="p-5 hover:border-[#CECBF6] hover:shadow-md transition-all duration-150 cursor-pointer">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
@@ -1319,7 +1318,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
         {/* Breadcrumb — identical to Plantar */}
         <div className="px-5 py-3 border-b border-border bg-card flex items-center gap-2.5 shrink-0">
           <button
-            onClick={() => { setSelectedId(null); setView("atividades") }}
+            onClick={() => { setSelectedId(null); setView("dashboard") }}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             <ChevronLeft size={14} /> Projetos
@@ -1345,9 +1344,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
         {/* Sub-tabs — identical to Plantar */}
         <div className="flex items-center gap-1 px-5 py-2.5 border-b border-border bg-card shrink-0">
           {([
-            { id: "atividades",  label: "Atividades",   icon: LayoutGrid  },
             { id: "indicadores", label: "Indicadores",  icon: BarChart2   },
-            { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -1365,46 +1362,8 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
           ))}
         </div>
 
-        {/* Sub-tab content — same components as Plantar where possible */}
+        {/* Sub-tab content */}
         <div className="flex-1 overflow-y-auto">
-          {/* For CNH 2025 (concluded): Plano and Cronograma run inside a frozen
-              KanbanContext where every card/fase is marked as concluído */}
-          {view === "atividades" && selectedId === "2025" && (
-            <KanbanContext.Provider value={{
-              cards: buildKanbanCards().map(c => ({ ...c, status: "concluido" })),
-              setCards: () => {},
-              cols: KANBAN_COLS_INITIAL,
-              setCols: () => {},
-              cronogramaFases: fasesIniciais.map(f => ({
-                ...f,
-                atividades: f.atividades.map(a => ({ ...a, concluida: true })),
-              })),
-              setCronogramaFases: () => {},
-              reunioes: [],
-              setReunioes: () => {},
-            }}>
-              <KanbanPlano initialCardId={initialCardId} />
-            </KanbanContext.Provider>
-          )}
-          {view === "atividades" && selectedId === "2026" && <KanbanPlano initialCardId={initialCardId} />}
-          {view === "cronograma" && selectedId === "2025" && (
-            <KanbanContext.Provider value={{
-              cards: buildKanbanCards().map(c => ({ ...c, status: "concluido" })),
-              setCards: () => {},
-              cols: KANBAN_COLS_INITIAL,
-              setCols: () => {},
-              cronogramaFases: fasesIniciais.map(f => ({
-                ...f,
-                atividades: f.atividades.map(a => ({ ...a, concluida: true })),
-              })),
-              setCronogramaFases: () => {},
-              reunioes: [],
-              setReunioes: () => {},
-            }}>
-              <CronogramaTab />
-            </KanbanContext.Provider>
-          )}
-          {view === "cronograma"  && selectedId === "2026" && <CronogramaTab />}
           {view === "indicadores" && (
             selectedId === "2025" ? <CnhProjeto2025 /> : <CnhProjeto2026 />
           )}
@@ -1462,8 +1421,6 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
           {([
             { id: "dashboard",   label: "Dashboard",    icon: LayoutDashboard },
             { id: "modulos",     label: "Módulos",      icon: Layers },
-            { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
-            { id: "atividades",  label: "Atividades",   icon: LayoutGrid },
             { id: "indicadores", label: "Indicadores",  icon: BarChart2 },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
@@ -1490,12 +1447,6 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
 
           {/* Módulos */}
           {view === "modulos" && <ModulosView projetoId={projeto.id} cor={projeto.cor} />}
-
-          {/* Atividades (antigo Plano) */}
-          {view === "atividades" && <KanbanPlano initialCardId={initialCardId} />}
-
-          {/* Cronograma */}
-          {view === "cronograma" && <CronogramaTab />}
 
           {/* Indicadores */}
           {view === "indicadores" && (
