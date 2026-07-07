@@ -1,7 +1,7 @@
 "use client"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, Building2, FileText, Users, LogOut, Layers } from "lucide-react"
+import { LayoutDashboard, Building2, FileText, Users, LogOut } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ViewSwitcher } from "@/components/layout/view-switcher"
 
@@ -9,7 +9,6 @@ const navItems = [
   { icon: LayoutDashboard, label: "Dashboard",       href: "/dashboard",       section: "dashboard"       },
   { icon: Building2,       label: "Empresas",         href: "/empresas",        section: "empresas"        },
   { icon: FileText,        label: "Indicadores",      href: "/indicadores",     section: "indicadores"     },
-  { icon: Layers,          label: "Templates",        href: "/templates",       section: "templates"       },
   { icon: Users,           label: "Operadores",       href: "/operadores",      section: "operadores"      },
 ]
 

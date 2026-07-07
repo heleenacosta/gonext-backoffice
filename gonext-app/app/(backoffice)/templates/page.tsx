@@ -6,7 +6,7 @@ import {
   Copy, Archive, Trash2, Edit3, Check, X, AlertTriangle,
   FolderOpen, BookOpen, Activity, BarChart2, Globe, Users,
   FileText, Settings, Shield, Briefcase, Clock, Star, Link,
-  ArrowLeft, Grip, Package
+  ArrowLeft, Grip, Package, Paperclip
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -49,6 +49,8 @@ type TemplateAtividade = {
   duracaoDias: number
   obrigatoria: boolean
   ordem: number
+  link?: string
+  anexo?: string
 }
 
 type TemplateModulo = {
@@ -58,7 +60,7 @@ type TemplateModulo = {
   cor: string
   icone: string
   atividades: TemplateAtividade[]
-  projetosIds: string[]   // módulo compartilhado se length > 1
+  projetosIds: string[]
   status: TemplateStatus
   ordem: number
 }
@@ -80,6 +82,8 @@ type NavState =
   | { view: "modulos" }
   | { view: "projeto-detail"; projetoId: string }
   | { view: "modulo-detail"; moduloId: string }
+
+type AtividadeComModulo = TemplateAtividade & { moduloId: string; moduloNome: string; moduloCor: string }
 
 // ─── CORES ───────────────────────────────────────────────────────────────────
 
@@ -173,7 +177,7 @@ const TEMPLATE_MODULOS: TemplateModulo[] = [
     cor: "#B7884A",
     icone: "BookOpen",
     atividades: ATIVIDADES_BASE["guias-orientacoes"],
-    projetosIds: ["proj-gov-corp", "proj-gov-fam"],  // COMPARTILHADO
+    projetosIds: ["proj-gov-corp", "proj-gov-fam"],
     status: "ativo",
     ordem: 4,
   },
@@ -182,7 +186,7 @@ const TEMPLATE_MODULOS: TemplateModulo[] = [
     nome: "Protocolo Familiar",
     descricao: "Elaboração e formalização do protocolo de convivência familiar",
     cor: "#B74A8E",
-    icone: "Heart",
+    icone: "Star",
     atividades: ATIVIDADES_BASE["fam-protocolo"],
     projetosIds: ["proj-gov-fam"],
     status: "ativo",
@@ -204,7 +208,7 @@ const TEMPLATE_MODULOS: TemplateModulo[] = [
     nome: "Plano de Transição",
     descricao: "Estruturação e acompanhamento do processo de transição de liderança",
     cor: "#7E4AB7",
-    icone: "ArrowRight",
+    icone: "Briefcase",
     atividades: ATIVIDADES_BASE["suc-transicao"],
     projetosIds: ["proj-sucessao"],
     status: "ativo",
@@ -316,9 +320,236 @@ function ModuloIcone({ icone, cor, size = 16 }: { icone: string; cor: string; si
   return <Icon size={size} />
 }
 
-// ─── SHARED MODULE DIALOG ─────────────────────────────────────────────────────
+// ─── ATIVIDADE FORM DIALOG ────────────────────────────────────────────────────
 
-type SharedModuleAction = "update-all" | "create-copy" | null
+function AtividadeFormDialog({
+  open,
+  onClose,
+  onSave,
+  todasAtividades,
+  nextOrdem = 1,
+}: {
+  open: boolean
+  onClose: () => void
+  onSave: (a: TemplateAtividade) => void
+  todasAtividades: AtividadeComModulo[]
+  nextOrdem?: number
+}) {
+  const [tab, setTab] = useState<"nova" | "existente">("nova")
+  const [tipo, setTipo] = useState<AtividadeTipo>("documento")
+  const [nome, setNome] = useState("")
+  const [descricao, setDescricao] = useState("")
+  const [link, setLink] = useState("")
+  const [anexo, setAnexo] = useState("")
+  const [search, setSearch] = useState("")
+
+  function reset() {
+    setTab("nova"); setTipo("documento"); setNome("")
+    setDescricao(""); setLink(""); setAnexo(""); setSearch("")
+  }
+  function handleClose() { reset(); onClose() }
+
+  function handleSaveNova() {
+    if (!nome.trim()) return
+    onSave({
+      id: `a-${Date.now()}`,
+      nome: nome.trim(),
+      tipo,
+      descricao,
+      duracaoDias: 1,
+      obrigatoria: false,
+      ordem: nextOrdem,
+      link: link.trim() || undefined,
+      anexo: anexo || undefined,
+    })
+    handleClose()
+  }
+
+  function handleVincular(a: AtividadeComModulo) {
+    onSave({ ...a, id: `a-${Date.now()}`, ordem: nextOrdem })
+    handleClose()
+  }
+
+  const filtradas = useMemo(() => {
+    if (!search.trim()) return todasAtividades
+    const q = search.toLowerCase()
+    return todasAtividades.filter(a =>
+      a.nome.toLowerCase().includes(q) ||
+      a.moduloNome.toLowerCase().includes(q) ||
+      TIPO_LABELS[a.tipo].toLowerCase().includes(q)
+    )
+  }, [search, todasAtividades])
+
+  return (
+    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-base">Adicionar Atividade</DialogTitle>
+        </DialogHeader>
+
+        {/* Tabs */}
+        <div className="flex border-b -mx-6 px-6 mb-4">
+          {(["nova", "existente"] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={cn(
+                "px-4 h-9 text-xs font-semibold border-b-2 transition-all",
+                tab === t
+                  ? "border-[#534AB7] text-[#534AB7]"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}>
+              {t === "nova" ? "Nova atividade" : "Vincular existente"}
+            </button>
+          ))}
+        </div>
+
+        {/* ── Nova atividade ── */}
+        {tab === "nova" && (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Tipo</Label>
+              <select
+                value={tipo}
+                onChange={e => setTipo(e.target.value as AtividadeTipo)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#534AB7]/40"
+              >
+                {Object.entries(TIPO_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Nome *</Label>
+              <Input
+                value={nome}
+                onChange={e => setNome(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && handleSaveNova()}
+                placeholder="Nome da atividade"
+                className="h-9 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Descrição</Label>
+              <Textarea
+                value={descricao}
+                onChange={e => setDescricao(e.target.value)}
+                placeholder="Descreva o objetivo desta atividade..."
+                className="text-sm resize-none"
+                rows={2}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold flex items-center gap-1.5">
+                <Link size={11} className="text-muted-foreground" />
+                Link (opcional)
+              </Label>
+              <Input
+                value={link}
+                onChange={e => setLink(e.target.value)}
+                placeholder="https://..."
+                className="h-9 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold flex items-center gap-1.5">
+                <Paperclip size={11} className="text-muted-foreground" />
+                Anexo (opcional)
+              </Label>
+              <label className={cn(
+                "flex items-center gap-2 h-9 px-3 rounded-md border border-input bg-background text-sm cursor-pointer hover:bg-muted/50 transition-colors",
+                anexo ? "text-foreground" : "text-muted-foreground"
+              )}>
+                <Paperclip size={13} className="shrink-0" />
+                <span className="flex-1 truncate">{anexo || "Escolher arquivo..."}</span>
+                {anexo && (
+                  <button
+                    onClick={e => { e.preventDefault(); setAnexo("") }}
+                    className="text-muted-foreground hover:text-destructive shrink-0"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={e => setAnexo(e.target.files?.[0]?.name ?? "")}
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* ── Vincular existente ── */}
+        {tab === "existente" && (
+          <div className="space-y-3">
+            <div className="relative">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Buscar por nome, módulo ou tipo..."
+                className="h-9 text-sm pl-8"
+              />
+              {search && (
+                <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {filtradas.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-8">Nenhuma atividade encontrada</p>
+            ) : (
+              <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                {filtradas.map(a => (
+                  <button
+                    key={`${a.id}-${a.moduloId}`}
+                    onClick={() => handleVincular(a)}
+                    className="w-full flex items-center gap-3 p-2.5 rounded-xl border hover:bg-muted/40 hover:border-[#534AB7]/30 text-left transition-all group"
+                  >
+                    <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: a.moduloCor }} />
+                    <span className={cn("px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0", TIPO_CORES[a.tipo])}>
+                      {TIPO_LABELS[a.tipo]}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">{a.nome}</div>
+                      <div className="text-[11px] text-muted-foreground">{a.moduloNome}</div>
+                    </div>
+                    <Plus size={13} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="flex items-center justify-between pt-4 border-t mt-2">
+          <button onClick={handleClose} className="px-3 h-9 rounded-lg text-sm text-muted-foreground hover:text-foreground transition-colors">
+            Cancelar
+          </button>
+          {tab === "nova" && (
+            <button
+              onClick={handleSaveNova}
+              disabled={!nome.trim()}
+              className={cn(
+                "flex items-center gap-1.5 px-4 h-9 rounded-lg text-sm font-semibold transition-all",
+                nome.trim()
+                  ? "bg-[#534AB7] text-white hover:bg-[#4239a0]"
+                  : "bg-muted text-muted-foreground cursor-not-allowed"
+              )}
+            >
+              <Check size={13} />Adicionar
+            </button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ─── SHARED MODULE DIALOG ─────────────────────────────────────────────────────
 
 function SharedModuleDialog({
   open, modulo, onClose, onConfirm
@@ -408,37 +639,33 @@ function NovoProjetoWizard({
     setStep(1); setNome(""); setDescricao(""); setCor(CORES[0])
     setCategoria(CATEGORIAS_PROJETO[0]); setVersao("1.0"); setSelectedModulos([])
   }
-
   function handleClose() { reset(); onClose() }
 
   function handleSave() {
-    const novo: TemplateProjeto = {
+    onSave({
       id: `proj-${Date.now()}`,
       nome, descricao, cor, categoria,
       modulosIds: selectedModulos,
       status: "rascunho",
       versao,
-    }
-    onSave(novo)
+    })
     handleClose()
   }
 
   const toggleModulo = (id: string) =>
     setSelectedModulos(prev => prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id])
 
-  const stepValid = step === 1 ? nome.trim().length > 0 : step === 2 ? true : true
+  const stepValid = step === 1 ? nome.trim().length > 0 : true
 
   return (
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
       <DialogContent className="max-w-lg">
-        {/* Progress */}
         <div className="flex items-center gap-2 mb-4">
           {([1, 2, 3] as const).map((s) => (
             <div key={s} className="flex items-center gap-2">
               <div className={cn(
                 "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-all",
-                step === s ? "bg-[#534AB7] text-white" :
-                step > s ? "bg-[#534AB7]/20 text-[#534AB7]" : "bg-muted text-muted-foreground"
+                step === s ? "bg-[#534AB7] text-white" : step > s ? "bg-[#534AB7]/20 text-[#534AB7]" : "bg-muted text-muted-foreground"
               )}>
                 {step > s ? <Check size={12} /> : s}
               </div>
@@ -494,7 +721,7 @@ function NovoProjetoWizard({
 
           {step === 2 && (
             <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">Selecione os módulos que farão parte deste template (opcional — você pode adicionar depois).</p>
+              <p className="text-xs text-muted-foreground">Selecione os módulos que farão parte deste template.</p>
               {TEMPLATE_MODULOS.filter(m => m.status !== "arquivado").map(mod => {
                 const selected = selectedModulos.includes(mod.id)
                 const isShared = mod.projetosIds.length > 1
@@ -544,7 +771,7 @@ function NovoProjetoWizard({
               <div>
                 <div className="text-xs font-semibold mb-2">Módulos selecionados ({selectedModulos.length})</div>
                 {selectedModulos.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">Nenhum módulo selecionado. Você pode adicionar após criar o template.</p>
+                  <p className="text-xs text-muted-foreground">Nenhum módulo selecionado.</p>
                 ) : (
                   <div className="flex flex-col gap-1.5">
                     {selectedModulos.map(mid => {
@@ -595,208 +822,210 @@ function NovoProjetoWizard({
 
 type NovoModuloStep = 1 | 2 | 3
 
-const CATEGORIAS_MODULO = ["Estrutura", "Processo", "Documento", "Treinamento", "Avaliação", "Outro"]
-
 function NovoModuloWizard({
-  open, onClose, onSave, projetoId
+  open, onClose, onSave, projetoId, todasAtividades
 }: {
   open: boolean
   onClose: () => void
   onSave: (m: TemplateModulo) => void
   projetoId?: string
+  todasAtividades: AtividadeComModulo[]
 }) {
   const [step, setStep] = useState<NovoModuloStep>(1)
   const [nome, setNome] = useState("")
   const [descricao, setDescricao] = useState("")
   const [cor, setCor] = useState(CORES[2])
   const [icone, setIcone] = useState("Layers")
-  const [atividades, setAtividades] = useState<Partial<TemplateAtividade>[]>([])
-  const [novaAtiv, setNovaAtiv] = useState("")
-  const [novaAtivTipo, setNovaAtivTipo] = useState<AtividadeTipo>("documento")
+  const [atividades, setAtividades] = useState<TemplateAtividade[]>([])
+  const [atividadeDialogOpen, setAtividadeDialogOpen] = useState(false)
   const [compartilharCom, setCompartilharCom] = useState<string[]>(projetoId ? [projetoId] : [])
 
   const ICONES = ["Layers", "Shield", "Users", "FileText", "BookOpen", "Search", "BarChart2", "Settings", "Star", "Globe", "Package", "Activity", "Briefcase"]
 
   function reset() {
     setStep(1); setNome(""); setDescricao(""); setCor(CORES[2])
-    setIcone("Layers"); setAtividades([]); setNovaAtiv(""); setCompartilharCom(projetoId ? [projetoId] : [])
+    setIcone("Layers"); setAtividades([])
+    setCompartilharCom(projetoId ? [projetoId] : [])
   }
   function handleClose() { reset(); onClose() }
 
-  function addAtividade() {
-    if (!novaAtiv.trim()) return
-    setAtividades(prev => [...prev, {
-      id: `tmp-${Date.now()}`, nome: novaAtiv.trim(), tipo: novaAtivTipo,
-      descricao: "", duracaoDias: 1, obrigatoria: false, ordem: prev.length + 1
-    }])
-    setNovaAtiv("")
+  function handleAddAtividade(a: TemplateAtividade) {
+    setAtividades(prev => [...prev, { ...a, ordem: prev.length + 1 }])
   }
 
   function handleSave() {
-    const novo: TemplateModulo = {
+    onSave({
       id: `mod-${Date.now()}`,
       nome, descricao, cor, icone,
-      atividades: atividades.map((a, i) => ({ ...a, id: a.id ?? `a-${i}`, nome: a.nome ?? "", tipo: a.tipo ?? "documento", descricao: a.descricao ?? "", duracaoDias: a.duracaoDias ?? 1, obrigatoria: a.obrigatoria ?? false, ordem: i + 1 } as TemplateAtividade)),
+      atividades,
       projetosIds: compartilharCom.length > 0 ? compartilharCom : (projetoId ? [projetoId] : []),
       status: "rascunho",
       ordem: TEMPLATE_MODULOS.length + 1,
-    }
-    onSave(novo)
+    })
     handleClose()
   }
 
   const stepValid = step === 1 ? nome.trim().length > 0 : true
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="max-w-lg">
-        <div className="flex items-center gap-2 mb-4">
-          {([1, 2, 3] as const).map((s) => (
-            <div key={s} className="flex items-center gap-2">
-              <div className={cn(
-                "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-all",
-                step === s ? "bg-[#0F6E56] text-white" : step > s ? "bg-[#0F6E56]/20 text-[#0F6E56]" : "bg-muted text-muted-foreground"
-              )}>
-                {step > s ? <Check size={12} /> : s}
+    <>
+      <Dialog open={open} onOpenChange={v => !v && handleClose()}>
+        <DialogContent className="max-w-lg">
+          <div className="flex items-center gap-2 mb-4">
+            {([1, 2, 3] as const).map((s) => (
+              <div key={s} className="flex items-center gap-2">
+                <div className={cn(
+                  "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-all",
+                  step === s ? "bg-[#0F6E56] text-white" : step > s ? "bg-[#0F6E56]/20 text-[#0F6E56]" : "bg-muted text-muted-foreground"
+                )}>
+                  {step > s ? <Check size={12} /> : s}
+                </div>
+                <span className={cn("text-xs", step === s ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                  {s === 1 ? "Identificação" : s === 2 ? "Atividades" : "Compartilhamento"}
+                </span>
+                {s < 3 && <ChevronRight size={12} className="text-muted-foreground" />}
               </div>
-              <span className={cn("text-xs", step === s ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                {s === 1 ? "Identificação" : s === 2 ? "Atividades" : "Compartilhamento"}
-              </span>
-              {s < 3 && <ChevronRight size={12} className="text-muted-foreground" />}
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
 
-        <DialogHeader>
-          <DialogTitle className="text-base">
-            {step === 1 ? "Novo Módulo" : step === 2 ? "Adicionar Atividades" : "Compartilhamento"}
-          </DialogTitle>
-        </DialogHeader>
+          <DialogHeader>
+            <DialogTitle className="text-base">
+              {step === 1 ? "Novo Módulo" : step === 2 ? "Adicionar Atividades" : "Compartilhamento"}
+            </DialogTitle>
+          </DialogHeader>
 
-        <div className="mt-3 space-y-4 min-h-[240px]">
-          {step === 1 && (
-            <>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Nome *</Label>
-                <Input value={nome} onChange={e => setNome(e.target.value)} placeholder="Ex: Conselho de Administração" className="h-9 text-sm" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Descrição</Label>
-                <Textarea value={descricao} onChange={e => setDescricao(e.target.value)} placeholder="Descreva o objetivo deste módulo..." className="text-sm resize-none" rows={2} />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+          <div className="mt-3 space-y-4 min-h-[240px]">
+            {step === 1 && (
+              <>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Cor</Label>
-                  <div className="flex gap-1.5 flex-wrap">
-                    {CORES.map(c => (
-                      <button key={c} onClick={() => setCor(c)}
-                        className={cn("w-6 h-6 rounded-full transition-all", cor === c ? "ring-2 ring-offset-1 ring-foreground/40 scale-110" : "hover:scale-105")}
-                        style={{ backgroundColor: c }} />
-                    ))}
-                  </div>
+                  <Label className="text-xs font-semibold">Nome *</Label>
+                  <Input value={nome} onChange={e => setNome(e.target.value)} placeholder="Ex: Conselho de Administração" className="h-9 text-sm" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Ícone</Label>
-                  <div className="flex gap-1 flex-wrap">
-                    {ICONES.map(ic => (
-                      <button key={ic} onClick={() => setIcone(ic)}
-                        className={cn("w-7 h-7 rounded-lg flex items-center justify-center transition-all",
-                          icone === ic ? "text-white" : "text-muted-foreground bg-muted hover:bg-muted/70"
-                        )}
-                        style={icone === ic ? { backgroundColor: cor } : {}}>
-                        <ModuloIcone icone={ic} cor={cor} size={13} />
-                      </button>
-                    ))}
-                  </div>
+                  <Label className="text-xs font-semibold">Descrição</Label>
+                  <Textarea value={descricao} onChange={e => setDescricao(e.target.value)} placeholder="Descreva o objetivo deste módulo..." className="text-sm resize-none" rows={2} />
                 </div>
-              </div>
-            </>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">Adicione as atividades deste módulo. Você pode reordenar e editar depois.</p>
-              <div className="flex gap-2">
-                <select value={novaAtivTipo} onChange={e => setNovaAtivTipo(e.target.value as AtividadeTipo)}
-                  className="h-9 rounded-md border border-input bg-background px-2 text-xs shrink-0">
-                  {Object.entries(TIPO_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-                <Input value={novaAtiv} onChange={e => setNovaAtiv(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && addAtividade()}
-                  placeholder="Nome da atividade..." className="h-9 text-sm flex-1" />
-                <button onClick={addAtividade}
-                  className="h-9 px-3 rounded-md bg-[#0F6E56] text-white hover:bg-[#0a5a45] transition-colors text-sm font-medium shrink-0">
-                  <Plus size={14} />
-                </button>
-              </div>
-              {atividades.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-6">Nenhuma atividade adicionada ainda.</p>
-              ) : (
-                <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto">
-                  {atividades.map((a, i) => (
-                    <div key={i} className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
-                      <Grip size={12} className="text-muted-foreground shrink-0" />
-                      <span className={cn("px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0", TIPO_CORES[a.tipo ?? "documento"])}>
-                        {TIPO_LABELS[a.tipo ?? "documento"]}
-                      </span>
-                      <span className="text-sm flex-1 truncate">{a.nome}</span>
-                      <button onClick={() => setAtividades(prev => prev.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive transition-colors shrink-0">
-                        <X size={12} />
-                      </button>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Cor</Label>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {CORES.map(c => (
+                        <button key={c} onClick={() => setCor(c)}
+                          className={cn("w-6 h-6 rounded-full transition-all", cor === c ? "ring-2 ring-offset-1 ring-foreground/40 scale-110" : "hover:scale-105")}
+                          style={{ backgroundColor: c }} />
+                      ))}
                     </div>
-                  ))}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Ícone</Label>
+                    <div className="flex gap-1 flex-wrap">
+                      {ICONES.map(ic => (
+                        <button key={ic} onClick={() => setIcone(ic)}
+                          className={cn("w-7 h-7 rounded-lg flex items-center justify-center transition-all",
+                            icone === ic ? "text-white" : "text-muted-foreground bg-muted hover:bg-muted/70"
+                          )}
+                          style={icone === ic ? { backgroundColor: cor } : {}}>
+                          <ModuloIcone icone={ic} cor={cor} size={13} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+              </>
+            )}
 
-          {step === 3 && (
-            <div className="space-y-4">
-              <p className="text-xs text-muted-foreground">Você pode compartilhar este módulo com outros projetos. Quando compartilhado, alterações afetam todos os projetos vinculados.</p>
-              <div className="space-y-2">
-                {TEMPLATE_PROJETOS.map(proj => {
-                  const selected = compartilharCom.includes(proj.id)
-                  return (
-                    <button key={proj.id} onClick={() => setCompartilharCom(prev =>
-                      prev.includes(proj.id) ? prev.filter(p => p !== proj.id) : [...prev, proj.id]
-                    )}
-                      className={cn("w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all",
-                        selected ? "border-[#0F6E56] bg-[#0F6E56]/5" : "border-border hover:bg-muted/40"
-                      )}>
-                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: proj.cor }} />
-                      <span className="text-sm flex-1">{proj.nome}</span>
-                      {selected && <Check size={14} className="text-[#0F6E56] shrink-0" />}
-                    </button>
-                  )
-                })}
+            {step === 2 && (
+              <div className="space-y-3">
+                <p className="text-xs text-muted-foreground">Adicione atividades a este módulo ou vincule atividades já existentes na plataforma.</p>
+
+                <button
+                  onClick={() => setAtividadeDialogOpen(true)}
+                  className="w-full flex items-center gap-2 px-4 h-9 rounded-xl border border-dashed border-[#0F6E56] text-[#0F6E56] hover:bg-[#0F6E56]/5 transition-colors text-sm font-medium"
+                >
+                  <Plus size={14} />
+                  Adicionar nova atividade
+                </button>
+
+                {atividades.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-6">Nenhuma atividade adicionada ainda.</p>
+                ) : (
+                  <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-1">
+                    {atividades.map((a, i) => (
+                      <div key={i} className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 border">
+                        <Grip size={12} className="text-muted-foreground shrink-0" />
+                        <span className={cn("px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0", TIPO_CORES[a.tipo])}>
+                          {TIPO_LABELS[a.tipo]}
+                        </span>
+                        <span className="text-sm flex-1 truncate">{a.nome}</span>
+                        {a.link && <Link size={11} className="text-muted-foreground shrink-0" />}
+                        {a.anexo && <Paperclip size={11} className="text-muted-foreground shrink-0" />}
+                        <button onClick={() => setAtividades(prev => prev.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive transition-colors shrink-0">
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              {compartilharCom.length > 1 && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs">
-                  <Link size={12} className="shrink-0" />
-                  Este módulo será compartilhado entre {compartilharCom.length} projetos.
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+            )}
 
-        <div className="flex items-center justify-between pt-4 border-t mt-4">
-          <button onClick={() => step > 1 ? setStep((step - 1) as NovoModuloStep) : handleClose()}
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 h-9">
-            <ChevronLeft size={14} />
-            {step === 1 ? "Cancelar" : "Voltar"}
-          </button>
-          <button onClick={() => step < 3 ? setStep((step + 1) as NovoModuloStep) : handleSave()}
-            disabled={!stepValid}
-            className={cn(
-              "flex items-center gap-1.5 px-4 h-9 rounded-lg text-sm font-semibold transition-all",
-              stepValid ? "bg-[#0F6E56] text-white hover:bg-[#0a5a45]" : "bg-muted text-muted-foreground cursor-not-allowed"
-            )}>
-            {step === 3 ? <><Check size={14} />Criar Módulo</> : <>Próximo<ChevronRight size={14} /></>}
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
+            {step === 3 && (
+              <div className="space-y-4">
+                <p className="text-xs text-muted-foreground">Você pode compartilhar este módulo com outros projetos. Quando compartilhado, alterações afetam todos os projetos vinculados.</p>
+                <div className="space-y-2">
+                  {TEMPLATE_PROJETOS.map(proj => {
+                    const selected = compartilharCom.includes(proj.id)
+                    return (
+                      <button key={proj.id} onClick={() => setCompartilharCom(prev =>
+                        prev.includes(proj.id) ? prev.filter(p => p !== proj.id) : [...prev, proj.id]
+                      )}
+                        className={cn("w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all",
+                          selected ? "border-[#0F6E56] bg-[#0F6E56]/5" : "border-border hover:bg-muted/40"
+                        )}>
+                        <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: proj.cor }} />
+                        <span className="text-sm flex-1">{proj.nome}</span>
+                        {selected && <Check size={14} className="text-[#0F6E56] shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+                {compartilharCom.length > 1 && (
+                  <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs">
+                    <Link size={12} className="shrink-0" />
+                    Este módulo será compartilhado entre {compartilharCom.length} projetos.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between pt-4 border-t mt-4">
+            <button onClick={() => step > 1 ? setStep((step - 1) as NovoModuloStep) : handleClose()}
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 h-9">
+              <ChevronLeft size={14} />
+              {step === 1 ? "Cancelar" : "Voltar"}
+            </button>
+            <button onClick={() => step < 3 ? setStep((step + 1) as NovoModuloStep) : handleSave()}
+              disabled={!stepValid}
+              className={cn(
+                "flex items-center gap-1.5 px-4 h-9 rounded-lg text-sm font-semibold transition-all",
+                stepValid ? "bg-[#0F6E56] text-white hover:bg-[#0a5a45]" : "bg-muted text-muted-foreground cursor-not-allowed"
+              )}>
+              {step === 3 ? <><Check size={14} />Criar Módulo</> : <>Próximo<ChevronRight size={14} /></>}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sub-dialog for activities inside wizard */}
+      <AtividadeFormDialog
+        open={atividadeDialogOpen}
+        onClose={() => setAtividadeDialogOpen(false)}
+        onSave={handleAddAtividade}
+        todasAtividades={todasAtividades}
+        nextOrdem={atividades.length + 1}
+      />
+    </>
   )
 }
 
@@ -826,7 +1055,6 @@ function VisaoGeral({
 
   return (
     <div className="space-y-6">
-      {/* Stats */}
       <div className="grid grid-cols-4 gap-4">
         {stats.map(s => {
           const Icon = s.icon
@@ -845,7 +1073,6 @@ function VisaoGeral({
       </div>
 
       <div className="grid grid-cols-2 gap-6">
-        {/* Projetos rápidos */}
         <div className="bg-white rounded-2xl border">
           <div className="flex items-center justify-between px-5 py-4 border-b">
             <span className="text-sm font-semibold">Projetos Ativos</span>
@@ -875,7 +1102,6 @@ function VisaoGeral({
           </div>
         </div>
 
-        {/* Módulos recentes */}
         <div className="bg-white rounded-2xl border">
           <div className="flex items-center justify-between px-5 py-4 border-b">
             <span className="text-sm font-semibold">Módulos Recentes</span>
@@ -1076,7 +1302,6 @@ function ProjetoDetail({
         <ArrowLeft size={13} />Projetos
       </button>
 
-      {/* Header */}
       <div className="bg-white rounded-2xl border p-6">
         <div className="flex items-start gap-4">
           <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white shrink-0" style={{ backgroundColor: projeto.cor }}>
@@ -1112,7 +1337,6 @@ function ProjetoDetail({
         </div>
       </div>
 
-      {/* Módulos */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <span className="text-sm font-semibold">Módulos ({mods.length})</span>
@@ -1166,112 +1390,163 @@ function ProjetoDetail({
 // ─── MÓDULO DETAIL ────────────────────────────────────────────────────────────
 
 function ModuloDetail({
-  modulo, projetos, onNavigate, onSharedAction
+  modulo, projetos, onNavigate, onSharedAction, todasAtividades, onAddAtividade
 }: {
   modulo: TemplateModulo
   projetos: TemplateProjeto[]
   onNavigate: (s: NavState) => void
   onSharedAction: (modulo: TemplateModulo) => void
+  todasAtividades: AtividadeComModulo[]
+  onAddAtividade: (moduloId: string, a: TemplateAtividade) => void
 }) {
+  const [atividadeDialogOpen, setAtividadeDialogOpen] = useState(false)
   const isShared = modulo.projetosIds.length > 1
   const projetoNomes = modulo.projetosIds.map(pid => projetos.find(p => p.id === pid)?.nome ?? pid)
 
-  return (
-    <div className="space-y-5">
-      <button onClick={() => onNavigate({ view: "modulos" })}
-        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
-        <ArrowLeft size={13} />Módulos
-      </button>
+  // Exclude activities already in this module from the "vincular existente" list
+  const atividadesDisponiveis = todasAtividades.filter(a => a.moduloId !== modulo.id)
 
-      {/* Header */}
-      <div className="bg-white rounded-2xl border p-6">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white shrink-0" style={{ backgroundColor: modulo.cor }}>
-            <ModuloIcone icone={modulo.icone} cor={modulo.cor} size={20} />
-          </div>
-          <div className="flex-1">
-            <div className="flex items-center gap-3 mb-1">
-              <h2 className="text-lg font-bold">{modulo.nome}</h2>
-              <StatusBadge status={modulo.status} />
+  return (
+    <>
+      <div className="space-y-5">
+        <button onClick={() => onNavigate({ view: "modulos" })}
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft size={13} />Módulos
+        </button>
+
+        <div className="bg-white rounded-2xl border p-6">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white shrink-0" style={{ backgroundColor: modulo.cor }}>
+              <ModuloIcone icone={modulo.icone} cor={modulo.cor} size={20} />
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center gap-3 mb-1">
+                <h2 className="text-lg font-bold">{modulo.nome}</h2>
+                <StatusBadge status={modulo.status} />
+                {isShared && (
+                  <span className="flex items-center gap-1 px-2 h-5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700">
+                    <Link size={9} />Compartilhado
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground mb-3">{modulo.descricao}</p>
               {isShared && (
-                <span className="flex items-center gap-1 px-2 h-5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700">
-                  <Link size={9} />Compartilhado
-                </span>
+                <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <Link size={12} className="shrink-0" />
+                  <span>Compartilhado entre: <strong>{projetoNomes.join(", ")}</strong></span>
+                  <button onClick={() => onSharedAction(modulo)} className="ml-auto text-[#534AB7] font-semibold hover:underline">Gerenciar</button>
+                </div>
               )}
             </div>
-            <p className="text-sm text-muted-foreground mb-3">{modulo.descricao}</p>
-            {isShared && (
-              <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                <Link size={12} className="shrink-0" />
-                <span>Compartilhado entre: <strong>{projetoNomes.join(", ")}</strong></span>
-                <button onClick={() => onSharedAction(modulo)} className="ml-auto text-[#534AB7] font-semibold hover:underline">Gerenciar</button>
-              </div>
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors">
+                  <MoreHorizontal size={15} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem className="gap-2 text-xs"><Edit3 size={12} />Editar</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs" onClick={() => isShared && onSharedAction(modulo)}><Link size={12} />Compartilhamento</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs"><Copy size={12} />Duplicar</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="gap-2 text-xs"><Archive size={12} />Arquivar</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs text-destructive"><Trash2 size={12} />Excluir</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors">
-                <MoreHorizontal size={15} />
+        </div>
+
+        {/* Atividades */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-sm font-semibold">Atividades ({modulo.atividades.length})</span>
+            <button
+              onClick={() => setAtividadeDialogOpen(true)}
+              className="flex items-center gap-1.5 h-7 px-3 rounded-lg bg-[#534AB7] text-white text-xs font-semibold hover:bg-[#4239a0] transition-colors"
+            >
+              <Plus size={12} />Adicionar nova atividade
+            </button>
+          </div>
+
+          {modulo.atividades.length === 0 ? (
+            <button
+              onClick={() => setAtividadeDialogOpen(true)}
+              className="w-full bg-white rounded-2xl border border-dashed p-10 flex flex-col items-center gap-3 text-muted-foreground hover:text-[#534AB7] hover:border-[#534AB7] transition-colors"
+            >
+              <Activity size={24} className="opacity-30" />
+              <p className="text-sm">Nenhuma atividade ainda</p>
+              <span className="flex items-center gap-1.5 text-xs font-medium">
+                <Plus size={12} />Adicionar nova atividade
+              </span>
+            </button>
+          ) : (
+            <div className="space-y-2">
+              {modulo.atividades.map((a) => (
+                <div key={a.id} className="bg-white rounded-2xl border p-4 flex items-center gap-4">
+                  <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[10px] font-bold text-muted-foreground shrink-0">
+                    {a.ordem}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span className="font-medium text-sm">{a.nome}</span>
+                      {a.obrigatoria && (
+                        <span className="px-1.5 h-4 rounded text-[9px] font-semibold bg-red-100 text-red-700">obrigatória</span>
+                      )}
+                    </div>
+                    {a.descricao && <div className="text-xs text-muted-foreground">{a.descricao}</div>}
+                    {/* Link and attachment indicators */}
+                    {(a.link || a.anexo) && (
+                      <div className="flex items-center gap-3 mt-1.5">
+                        {a.link && (
+                          <a href={a.link} target="_blank" rel="noopener noreferrer"
+                            onClick={e => e.stopPropagation()}
+                            className="flex items-center gap-1 text-[11px] text-[#534AB7] hover:underline">
+                            <Link size={10} />
+                            <span className="truncate max-w-[160px]">{a.link}</span>
+                          </a>
+                        )}
+                        {a.anexo && (
+                          <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Paperclip size={10} />{a.anexo}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className={cn("px-2 py-0.5 rounded text-[10px] font-semibold", TIPO_CORES[a.tipo])}>
+                      {TIPO_LABELS[a.tipo]}
+                    </span>
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Clock size={11} />{a.duracaoDias}d
+                    </span>
+                    <button className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
+                      <MoreHorizontal size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {/* Add more */}
+              <button
+                onClick={() => setAtividadeDialogOpen(true)}
+                className="w-full flex items-center gap-2 px-4 h-9 rounded-xl border border-dashed border-border text-muted-foreground hover:text-[#534AB7] hover:border-[#534AB7] transition-colors text-sm"
+              >
+                <Plus size={13} />Adicionar nova atividade
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem className="gap-2 text-xs"><Edit3 size={12} />Editar</DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs" onClick={() => isShared && onSharedAction(modulo)}><Link size={12} />Compartilhamento</DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs"><Copy size={12} />Duplicar</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2 text-xs"><Archive size={12} />Arquivar</DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs text-destructive"><Trash2 size={12} />Excluir</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Atividades */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-sm font-semibold">Atividades ({modulo.atividades.length})</span>
-          <button className="flex items-center gap-1.5 h-7 px-3 rounded-lg border text-xs font-medium hover:bg-muted transition-colors">
-            <Plus size={12} />Adicionar
-          </button>
-        </div>
-        {modulo.atividades.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed p-10 text-center text-muted-foreground">
-            <Activity size={24} className="mx-auto mb-2 opacity-30" />
-            <p className="text-sm">Nenhuma atividade ainda</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {modulo.atividades.map((a, idx) => (
-              <div key={a.id} className="bg-white rounded-2xl border p-4 flex items-center gap-4">
-                <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[10px] font-bold text-muted-foreground shrink-0">
-                  {a.ordem}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-medium text-sm">{a.nome}</span>
-                    {a.obrigatoria && (
-                      <span className="px-1.5 h-4 rounded text-[9px] font-semibold bg-red-100 text-red-700">obrigatória</span>
-                    )}
-                  </div>
-                  <div className="text-xs text-muted-foreground">{a.descricao}</div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className={cn("px-2 py-0.5 rounded text-[10px] font-semibold", TIPO_CORES[a.tipo])}>
-                    {TIPO_LABELS[a.tipo]}
-                  </span>
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Clock size={11} />{a.duracaoDias}d
-                  </span>
-                  <button className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
-                    <MoreHorizontal size={13} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+      <AtividadeFormDialog
+        open={atividadeDialogOpen}
+        onClose={() => setAtividadeDialogOpen(false)}
+        onSave={a => onAddAtividade(modulo.id, a)}
+        todasAtividades={atividadesDisponiveis}
+        nextOrdem={modulo.atividades.length + 1}
+      />
+    </>
   )
 }
 
@@ -1284,22 +1559,54 @@ export default function TemplatesPage() {
   const [novoModulo, setNovoModulo] = useState(false)
   const [sharedDialog, setSharedDialog] = useState<{ open: boolean; modulo: TemplateModulo | null }>({ open: false, modulo: null })
 
-  // Local state for created items
   const [extraProjetos, setExtraProjetos] = useState<TemplateProjeto[]>([])
   const [extraModulos, setExtraModulos] = useState<TemplateModulo[]>([])
+  // Track added activities per module: Record<moduloId, TemplateAtividade[]>
+  const [atividadesExtras, setAtividadesExtras] = useState<Record<string, TemplateAtividade[]>>({})
 
-  const todosModulos = [...TEMPLATE_MODULOS, ...extraModulos]
-  const todosProjetos = [...TEMPLATE_PROJETOS, ...extraProjetos]
+  const todosProjetos = useMemo(() => [...TEMPLATE_PROJETOS, ...extraProjetos], [extraProjetos])
 
-  // Search
+  // Merge extra activities into each module
+  const todosModulos = useMemo(() =>
+    [...TEMPLATE_MODULOS, ...extraModulos].map(m => ({
+      ...m,
+      atividades: [
+        ...m.atividades,
+        ...(atividadesExtras[m.id] ?? []),
+      ],
+    })),
+    [extraModulos, atividadesExtras]
+  )
+
+  // Flat list of all activities with module context (for "vincular existente")
+  const todasAtividades = useMemo<AtividadeComModulo[]>(() =>
+    todosModulos.flatMap(m =>
+      m.atividades.map(a => ({
+        ...a,
+        moduloId: m.id,
+        moduloNome: m.nome,
+        moduloCor: m.cor,
+      }))
+    ),
+    [todosModulos]
+  )
+
+  function handleAddAtividade(moduloId: string, a: TemplateAtividade) {
+    setAtividadesExtras(prev => ({
+      ...prev,
+      [moduloId]: [...(prev[moduloId] ?? []), a],
+    }))
+  }
+
+  // Search across all entities
   const searchResults = useMemo(() => {
     if (!search.trim()) return null
     const q = search.toLowerCase()
     const ps = todosProjetos.filter(p => p.nome.toLowerCase().includes(q) || p.descricao.toLowerCase().includes(q))
     const ms = todosModulos.filter(m => m.nome.toLowerCase().includes(q) || m.descricao.toLowerCase().includes(q))
-    const as = todosModulos.flatMap(m => m.atividades.filter(a => a.nome.toLowerCase().includes(q)).map(a => ({ ...a, moduloNome: m.nome, moduloId: m.id })))
+    const as = todasAtividades.filter(a => a.nome.toLowerCase().includes(q))
     return { projetos: ps, modulos: ms, atividades: as }
-  }, [search, todosProjetos, todosModulos])
+  }, [search, todosProjetos, todosModulos, todasAtividades])
 
   const activeProjetoId = nav.view === "projeto-detail" ? nav.projetoId : undefined
   const activeModuloId = nav.view === "modulo-detail" ? nav.moduloId : undefined
@@ -1329,7 +1636,6 @@ export default function TemplatesPage() {
             </div>
           </div>
 
-          {/* Search */}
           <div className="relative w-64">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -1346,7 +1652,6 @@ export default function TemplatesPage() {
           </div>
         </div>
 
-        {/* Tabs */}
         <div className="flex gap-0">
           {TAB_ITEMS.map(t => (
             <button key={t.id} onClick={() => setNav({ view: t.id as any })}
@@ -1364,7 +1669,7 @@ export default function TemplatesPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-auto p-6">
-        {/* Search results overlay */}
+        {/* Search results */}
         {searchResults && (
           <div className="space-y-4">
             <div className="text-xs text-muted-foreground">
@@ -1407,7 +1712,7 @@ export default function TemplatesPage() {
                 {searchResults.atividades.map(a => (
                   <button key={a.id} onClick={() => { setSearch(""); setNav({ view: "modulo-detail", moduloId: a.moduloId }) }}
                     className="w-full flex items-center gap-3 p-3 bg-white rounded-xl border mb-1.5 hover:bg-muted/30 text-left transition-colors">
-                    <span className={cn("px-2 py-0.5 rounded text-[10px] font-semibold", TIPO_CORES[a.tipo])}>
+                    <span className={cn("px-2 py-0.5 rounded text-[10px] font-semibold shrink-0", TIPO_CORES[a.tipo])}>
                       {TIPO_LABELS[a.tipo]}
                     </span>
                     <div>
@@ -1452,9 +1757,12 @@ export default function TemplatesPage() {
         )}
         {!searchResults && nav.view === "modulo-detail" && activeModulo && (
           <ModuloDetail
-            modulo={activeModulo} projetos={todosProjetos}
+            modulo={activeModulo}
+            projetos={todosProjetos}
             onNavigate={setNav}
             onSharedAction={m => setSharedDialog({ open: true, modulo: m })}
+            todasAtividades={todasAtividades}
+            onAddAtividade={handleAddAtividade}
           />
         )}
       </div>
@@ -1470,15 +1778,13 @@ export default function TemplatesPage() {
         onClose={() => setNovoModulo(false)}
         onSave={m => setExtraModulos(prev => [...prev, m])}
         projetoId={activeProjetoId}
+        todasAtividades={todasAtividades}
       />
       <SharedModuleDialog
         open={sharedDialog.open}
         modulo={sharedDialog.modulo}
         onClose={() => setSharedDialog({ open: false, modulo: null })}
-        onConfirm={action => {
-          // In real app: call API with action
-          setSharedDialog({ open: false, modulo: null })
-        }}
+        onConfirm={() => setSharedDialog({ open: false, modulo: null })}
       />
     </div>
   )
