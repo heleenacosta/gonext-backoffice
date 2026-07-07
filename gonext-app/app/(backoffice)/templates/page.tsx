@@ -621,11 +621,14 @@ type NovoProjetoStep = 1 | 2 | 3
 const CATEGORIAS_PROJETO = ["Governança", "Sucessão", "Família", "Estratégia", "Outro"]
 
 function NovoProjetoWizard({
-  open, onClose, onSave
+  open, onClose, onSave, todosModulos, todasAtividades, onModuloCreated
 }: {
   open: boolean
   onClose: () => void
   onSave: (p: TemplateProjeto) => void
+  todosModulos: TemplateModulo[]
+  todasAtividades: AtividadeComModulo[]
+  onModuloCreated: (m: TemplateModulo) => void
 }) {
   const [step, setStep] = useState<NovoProjetoStep>(1)
   const [nome, setNome] = useState("")
@@ -634,10 +637,13 @@ function NovoProjetoWizard({
   const [categoria, setCategoria] = useState(CATEGORIAS_PROJETO[0])
   const [versao, setVersao] = useState("1.0")
   const [selectedModulos, setSelectedModulos] = useState<string[]>([])
+  const [searchModulo, setSearchModulo] = useState("")
+  const [subNovoModulo, setSubNovoModulo] = useState(false)
 
   function reset() {
     setStep(1); setNome(""); setDescricao(""); setCor(CORES[0])
-    setCategoria(CATEGORIAS_PROJETO[0]); setVersao("1.0"); setSelectedModulos([])
+    setCategoria(CATEGORIAS_PROJETO[0]); setVersao("1.0")
+    setSelectedModulos([]); setSearchModulo("")
   }
   function handleClose() { reset(); onClose() }
 
@@ -658,6 +664,7 @@ function NovoProjetoWizard({
   const stepValid = step === 1 ? nome.trim().length > 0 : true
 
   return (
+    <>
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
       <DialogContent className="max-w-lg">
         <div className="flex items-center gap-2 mb-4">
@@ -721,38 +728,78 @@ function NovoProjetoWizard({
 
           {step === 2 && (
             <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">Selecione os módulos que farão parte deste template.</p>
-              {TEMPLATE_MODULOS.filter(m => m.status !== "arquivado").map(mod => {
-                const selected = selectedModulos.includes(mod.id)
-                const isShared = mod.projetosIds.length > 1
-                return (
-                  <button key={mod.id} onClick={() => toggleModulo(mod.id)}
-                    className={cn(
-                      "w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all",
-                      selected ? "border-[#534AB7] bg-[#534AB7]/5" : "border-border hover:bg-muted/40"
-                    )}>
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{ backgroundColor: mod.cor }}>
-                      <ModuloIcone icone={mod.icone} cor={mod.cor} size={14} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-medium truncate">{mod.nome}</span>
-                        {isShared && (
-                          <span className="flex items-center gap-0.5 px-1.5 h-4 rounded text-[9px] font-semibold bg-amber-100 text-amber-700 shrink-0">
-                            <Link size={8} />compartilhado
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-muted-foreground">{mod.atividades.length} atividade{mod.atividades.length !== 1 ? "s" : ""}</div>
-                    </div>
-                    <div className={cn("w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
-                      selected ? "bg-[#534AB7] border-[#534AB7]" : "border-border"
-                    )}>
-                      {selected && <Check size={10} className="text-white" />}
-                    </div>
+              {/* Search */}
+              <div className="relative">
+                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <Input
+                  value={searchModulo}
+                  onChange={e => setSearchModulo(e.target.value)}
+                  placeholder="Buscar módulo..."
+                  className="h-9 text-sm pl-8"
+                />
+                {searchModulo && (
+                  <button onClick={() => setSearchModulo("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    <X size={12} />
                   </button>
-                )
-              })}
+                )}
+              </div>
+
+              {/* Lista de módulos */}
+              <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5">
+                {(() => {
+                  const q = searchModulo.trim().toLowerCase()
+                  const filtrados = todosModulos
+                    .filter(m => m.status !== "arquivado")
+                    .filter(m => !q || m.nome.toLowerCase().includes(q) || m.descricao.toLowerCase().includes(q))
+
+                  if (filtrados.length === 0) return (
+                    <p className="text-xs text-muted-foreground text-center py-6">
+                      Nenhum módulo encontrado{q ? ` para "${searchModulo}"` : ""}.
+                    </p>
+                  )
+
+                  return filtrados.map(mod => {
+                    const selected = selectedModulos.includes(mod.id)
+                    const isShared = mod.projetosIds.length > 1
+                    return (
+                      <button key={mod.id} onClick={() => toggleModulo(mod.id)}
+                        className={cn(
+                          "w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all",
+                          selected ? "border-[#534AB7] bg-[#534AB7]/5" : "border-border hover:bg-muted/40"
+                        )}>
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{ backgroundColor: mod.cor }}>
+                          <ModuloIcone icone={mod.icone} cor={mod.cor} size={14} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-medium truncate">{mod.nome}</span>
+                            {isShared && (
+                              <span className="flex items-center gap-0.5 px-1.5 h-4 rounded text-[9px] font-semibold bg-amber-100 text-amber-700 shrink-0">
+                                <Link size={8} />compartilhado
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground">{mod.atividades.length} atividade{mod.atividades.length !== 1 ? "s" : ""}</div>
+                        </div>
+                        <div className={cn("w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
+                          selected ? "bg-[#534AB7] border-[#534AB7]" : "border-border"
+                        )}>
+                          {selected && <Check size={10} className="text-white" />}
+                        </div>
+                      </button>
+                    )
+                  })
+                })()}
+              </div>
+
+              {/* Criar novo módulo */}
+              <button
+                onClick={() => setSubNovoModulo(true)}
+                className="w-full flex items-center gap-2 px-4 h-9 rounded-xl border border-dashed border-[#0F6E56] text-[#0F6E56] hover:bg-[#0F6E56]/5 transition-colors text-sm font-medium"
+              >
+                <Plus size={14} />
+                Criar novo módulo
+              </button>
             </div>
           )}
 
@@ -775,7 +822,7 @@ function NovoProjetoWizard({
                 ) : (
                   <div className="flex flex-col gap-1.5">
                     {selectedModulos.map(mid => {
-                      const m = TEMPLATE_MODULOS.find(m => m.id === mid)
+                      const m = todosModulos.find(m => m.id === mid)
                       if (!m) return null
                       return (
                         <div key={mid} className="flex items-center gap-2">
@@ -815,6 +862,19 @@ function NovoProjetoWizard({
         </div>
       </DialogContent>
     </Dialog>
+
+    {/* Sub-wizard: Criar novo módulo sem sair do fluxo */}
+    <NovoModuloWizard
+      open={subNovoModulo}
+      onClose={() => setSubNovoModulo(false)}
+      onSave={m => {
+        onModuloCreated(m)
+        setSelectedModulos(prev => [...prev, m.id])
+        setSubNovoModulo(false)
+      }}
+      todasAtividades={todasAtividades}
+    />
+    </>
   )
 }
 
@@ -1772,6 +1832,9 @@ export default function TemplatesPage() {
         open={novoProjeto}
         onClose={() => setNovoProjeto(false)}
         onSave={p => setExtraProjetos(prev => [...prev, p])}
+        todosModulos={todosModulos}
+        todasAtividades={todasAtividades}
+        onModuloCreated={m => setExtraModulos(prev => [...prev, m])}
       />
       <NovoModuloWizard
         open={novoModulo}
