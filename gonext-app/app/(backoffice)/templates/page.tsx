@@ -1324,11 +1324,11 @@ function ModulosView({
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem className="gap-2 text-xs"><Edit3 size={12} />Editar</DropdownMenuItem>
-                        <DropdownMenuItem className="gap-2 text-xs"><Copy size={12} />Duplicar</DropdownMenuItem>
+                        <DropdownMenuItem className="gap-2 text-xs" disabled><Edit3 size={12} />Editar</DropdownMenuItem>
+                        <DropdownMenuItem className="gap-2 text-xs" disabled><Copy size={12} />Duplicar</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="gap-2 text-xs"><Archive size={12} />Arquivar</DropdownMenuItem>
-                        <DropdownMenuItem className="gap-2 text-xs text-destructive"><Trash2 size={12} />Excluir</DropdownMenuItem>
+                        <DropdownMenuItem className="gap-2 text-xs" disabled><Archive size={12} />Arquivar</DropdownMenuItem>
+                        <DropdownMenuItem className="gap-2 text-xs text-destructive" disabled><Trash2 size={12} />Excluir</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </td>
@@ -1387,11 +1387,11 @@ function ProjetoDetail({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem className="gap-2 text-xs"><Edit3 size={12} />Editar</DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs"><Copy size={12} />Duplicar</DropdownMenuItem>
+              <DropdownMenuItem className="gap-2 text-xs" disabled><Edit3 size={12} />Editar</DropdownMenuItem>
+              <DropdownMenuItem className="gap-2 text-xs" disabled><Copy size={12} />Duplicar</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2 text-xs"><Archive size={12} />Arquivar</DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs text-destructive"><Trash2 size={12} />Excluir</DropdownMenuItem>
+              <DropdownMenuItem className="gap-2 text-xs" disabled><Archive size={12} />Arquivar</DropdownMenuItem>
+              <DropdownMenuItem className="gap-2 text-xs text-destructive" disabled><Trash2 size={12} />Excluir</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -1505,12 +1505,12 @@ function ModuloDetail({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuItem className="gap-2 text-xs"><Edit3 size={12} />Editar</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs" disabled><Edit3 size={12} />Editar</DropdownMenuItem>
                 <DropdownMenuItem className="gap-2 text-xs" onClick={() => isShared && onSharedAction(modulo)}><Link size={12} />Compartilhamento</DropdownMenuItem>
-                <DropdownMenuItem className="gap-2 text-xs"><Copy size={12} />Duplicar</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs" disabled><Copy size={12} />Duplicar</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="gap-2 text-xs"><Archive size={12} />Arquivar</DropdownMenuItem>
-                <DropdownMenuItem className="gap-2 text-xs text-destructive"><Trash2 size={12} />Excluir</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs" disabled><Archive size={12} />Arquivar</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 text-xs text-destructive" disabled><Trash2 size={12} />Excluir</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

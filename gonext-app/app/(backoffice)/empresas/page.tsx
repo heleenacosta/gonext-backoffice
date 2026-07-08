@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast, InlineError } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Plus, Search, Archive, Clock, Pencil, X, Calendar, Check, ChevronRight, ChevronLeft, Layers, Briefcase } from "lucide-react"
+import { Plus, Search, Archive, Clock, Pencil, X, Calendar, Check, ChevronRight, ChevronLeft, Layers, Briefcase, CheckCircle2, Circle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getInitials } from "@/lib/score"
 
@@ -166,12 +166,15 @@ function NovaEmpresaWizard({
   const [erro, setErro] = useState<string | null>(null)
   const [projetosSelecionados, setProjetosSelecionados] = useState<string[]>([])
   const [modulosSelecionados, setModulosSelecionados] = useState<Record<string, string[]>>({})
+  const [criado, setCriado] = useState(false)
+  const [checklistDone, setChecklistDone] = useState<string[]>([])
 
   // Reset ao abrir
   useEffect(() => {
     if (open) {
       setStep(1); setNome(""); setCnpj(""); setSetor(SETORES[0]); setErro(null)
       setProjetosSelecionados([]); setModulosSelecionados({})
+      setCriado(false); setChecklistDone([])
     }
   }, [open])
 
@@ -212,10 +215,20 @@ function NovaEmpresaWizard({
     if (projetosSelecionados.some(id => id.includes("gov"))) tags.push("governanca")
     if (projetosSelecionados.includes("programa-sucessao")) tags.push("sucessao")
     onSave({ nome, cnpj, setor, filiais: [], tags })
-    onOpenChange(false)
+    setCriado(true)
   }
 
   const projetosInfo = CATALOGO_PROJETOS_GONEXT.filter(p => projetosSelecionados.includes(p.id))
+
+  const CHECKLIST_ITEMS = [
+    { id: "operadores", label: "Adicionar operadores à empresa" },
+    { id: "projeto", label: "Iniciar o primeiro projeto" },
+    { id: "cronograma", label: "Revisar o cronograma" },
+    { id: "indicadores", label: "Vincular indicadores de governança" },
+  ]
+
+  const toggleChecklist = (id: string) =>
+    setChecklistDone(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -225,7 +238,53 @@ function NovaEmpresaWizard({
           <DialogDescription>Configure a empresa e seus projetos de governança.</DialogDescription>
         </DialogHeader>
 
+        {/* ── Tela de sucesso + próximos passos ── */}
+        {criado && (
+          <div className="space-y-5">
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-[#F0FDF4] border border-[#B7DCA0]">
+              <div className="w-10 h-10 rounded-full bg-[#639922]/15 flex items-center justify-center shrink-0">
+                <CheckCircle2 size={20} className="text-[#639922]" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-[#3B6D11]">{nome} criada com sucesso!</p>
+                <p className="text-xs text-[#639922]/80">Os projetos e módulos foram configurados.</p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Próximos passos</p>
+              <div className="space-y-2">
+                {CHECKLIST_ITEMS.map(item => {
+                  const done = checklistDone.includes(item.id)
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => toggleChecklist(item.id)}
+                      className={cn(
+                        "w-full flex items-center gap-3 p-2.5 rounded-lg border text-left transition-all",
+                        done ? "bg-[#F0FDF4] border-[#B7DCA0]" : "border-border hover:border-[#534AB7]/30 hover:bg-[#F4F3FE]/40"
+                      )}
+                    >
+                      {done
+                        ? <CheckCircle2 size={15} className="text-[#639922] shrink-0" />
+                        : <Circle size={15} className="text-muted-foreground/30 shrink-0" />
+                      }
+                      <span className={cn("text-xs", done && "line-through text-muted-foreground")}>{item.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" onClick={() => onOpenChange(false)}>Acessar empresa</Button>
+            </DialogFooter>
+          </div>
+        )}
+
         {/* Stepper */}
+        {!criado && (<>
         <div className="flex items-center mb-5">
           {STEPS.map((s, i) => (
             <div key={s.n} className="flex items-center flex-1">
@@ -391,6 +450,7 @@ function NovaEmpresaWizard({
               </Button>
           }
         </DialogFooter>
+        </>)}
       </DialogContent>
     </Dialog>
   )
@@ -607,6 +667,25 @@ export default function EmpresasPage() {
                     </div>
                   )}
 
+                  {/* Progress bar */}
+                  {empresa.status && empresa.status !== "nao_iniciado" && (
+                    <div className="flex items-center gap-2 w-28 shrink-0">
+                      <div className="flex-1 h-1.5 rounded-full bg-border overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${empresa.score}%`,
+                            backgroundColor: empresa.status === "concluido" ? "#639922" : "#534AB7",
+                          }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-semibold tabular-nums shrink-0"
+                        style={{ color: empresa.status === "concluido" ? "#3B6D11" : "#534AB7" }}>
+                        {empresa.score}%
+                      </span>
+                    </div>
+                  )}
+
                   {/* Status de andamento */}
                   {empresa.status && (
                     <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0
@@ -651,8 +730,23 @@ export default function EmpresasPage() {
 
           {/* Empty state */}
           {filtered.length === 0 && (
-            <div className="py-12 text-center text-xs text-muted-foreground">
-              {search ? `Nenhuma empresa encontrada para "${search}"` : "Nenhuma empresa corresponde aos filtros selecionados."}
+            <div className="py-16 flex flex-col items-center gap-3 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#EEEDFE] flex items-center justify-center">
+                <Briefcase size={22} className="text-[#534AB7]" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-foreground mb-1">
+                  {search ? `Nenhuma empresa encontrada para "${search}"` : "Nenhuma empresa corresponde aos filtros"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {search ? "Tente buscar por outro nome ou setor." : "Limpe os filtros ou crie uma nova empresa."}
+                </p>
+              </div>
+              {!search && (
+                <Button size="sm" onClick={handleNovaEmpresa} className="mt-1">
+                  <Plus size={13} /> Nova Empresa
+                </Button>
+              )}
             </div>
           )}
         </div>

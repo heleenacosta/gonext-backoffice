@@ -71,18 +71,29 @@ export function DropdownMenuContent({ children, align = "end", className }: Cont
 }
 
 export function DropdownMenuItem({
-  children, className, onClick
-}: { children: React.ReactNode; className?: string; onClick?: () => void }) {
+  children, className, onClick, disabled, title
+}: { children: React.ReactNode; className?: string; onClick?: () => void; disabled?: boolean; title?: string }) {
   const { setOpen } = React.useContext(DropdownCtx)
   return (
     <button
+      disabled={disabled}
+      title={title}
       className={cn(
         "flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors",
+        disabled && "opacity-40 cursor-not-allowed hover:bg-transparent",
         className
       )}
-      onClick={e => { e.stopPropagation(); setOpen(false); onClick?.() }}
+      onClick={e => {
+        e.stopPropagation()
+        if (disabled) return
+        setOpen(false)
+        onClick?.()
+      }}
     >
       {children}
+      {disabled && (
+        <span className="ml-auto text-[9px] font-semibold bg-muted px-1.5 py-0.5 rounded text-muted-foreground">Em breve</span>
+      )}
     </button>
   )
 }

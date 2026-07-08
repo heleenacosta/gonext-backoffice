@@ -1,5 +1,6 @@
 "use client"
 import { useParams, useSearchParams, useRouter, usePathname } from "next/navigation"
+import Link from "next/link"
 import { useState, useEffect, createContext, useContext, type FormEvent } from "react"
 import { Pie, PieChart, Cell, Label } from "recharts"
 import brasilMap from "@svg-maps/brazil"
@@ -19,7 +20,7 @@ import { useToast, InlineError } from "@/components/ui/toast"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { PageTabs as Tabs, PageTabsList as TabsList, PageTabsTrigger as TabsTrigger, PageTabsContent as TabsContent } from "@/components/ui/page-tabs"
 import {
-  Plus, UserPlus, Bell, FileText, ChevronLeft,
+  Plus, UserPlus, Bell, FileText, ChevronLeft, Check,
   CheckCircle2, Clock, Paperclip, BarChart2, Calendar, Users,
   LayoutDashboard, Briefcase, ListChecks, Sparkles, Star, MessageSquare, ChevronDown,
   CalendarDays, Circle, Video, Pencil, Trash2, MapPin, Link2, Eye,
@@ -499,87 +500,229 @@ function UsuariosTab() {
   )
 }
 
-// ── Novo Projeto (a partir da empresa) ────────────────────────────
+// ── Catálogo de projetos disponíveis ──────────────────────────────
+const CATALOGO_PROJETOS = [
+  {
+    id: "gov-corporativa",
+    nome: "Governança Corporativa",
+    descricao: "Estruturação da governança corporativa, órgãos e plano de sucessão",
+    cor: "#003D66",
+    modulos: ["Diagnóstico de Governança", "Plano Diretor (PDGC)", "Órgãos de Governança", "Avaliação de Desempenho", "Guias e Orientações"],
+  },
+  {
+    id: "gov-familiar",
+    nome: "Governança Familiar",
+    descricao: "Estruturação da governança familiar, conselhos e Family Office",
+    cor: "#534AB7",
+    modulos: ["Diagnóstico Familiar", "Plano Diretor (PDGF)", "Órgãos de Governança Familiar", "Family Office", "Guias e Orientações"],
+  },
+  {
+    id: "programa-sucessao",
+    nome: "Programa de Sucessão",
+    descricao: "Diagnóstico de maturidade, assessment e desenvolvimento de lideranças",
+    cor: "#0F6E56",
+    modulos: ["Diagnóstico de Maturidade", "Assessment & PDI", "Desenvolvimento de Lideranças"],
+  },
+]
+
+type NovoProjetoStep = 1 | 2 | 3
+const NOVO_PROJETO_STEPS = [
+  { n: 1, label: "Projeto" },
+  { n: 2, label: "Módulos" },
+  { n: 3, label: "Resumo" },
+] as const
+
+// ── Wizard Novo Projeto ────────────────────────────────────────────
 function NovoProjetoEmpresaDialog({
   empresaNome, open, onOpenChange, onSave,
 }: {
   empresaNome: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSave: (data: { indicador: string; usuarios: string[] }) => void
+  onSave: (data: ProjetoGonext) => void
 }) {
-  const [erro, setErro] = useState<string | null>(null)
-  const [selecionados, setSelecionados] = useState<string[]>([])
+  const [step, setStep] = useState<NovoProjetoStep>(1)
+  const [projetoId, setProjetoId] = useState<string | null>(null)
+  const [modulos, setModulos] = useState<string[]>([])
 
-  const toggle = (nome: string) => {
-    setSelecionados((prev) => prev.includes(nome) ? prev.filter((n) => n !== nome) : [...prev, nome])
+  useEffect(() => {
+    if (open) { setStep(1); setProjetoId(null); setModulos([]) }
+  }, [open])
+
+  const projeto = CATALOGO_PROJETOS.find(p => p.id === projetoId)
+
+  const selecionarProjeto = (id: string) => {
+    setProjetoId(id)
+    const p = CATALOGO_PROJETOS.find(p => p.id === id)
+    if (p) setModulos([...p.modulos])
   }
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const indicador = String(form.get("indicador") ?? "").trim()
+  const toggleModulo = (m: string) => {
+    setModulos(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m])
+  }
 
-    if (!indicador) {
-      setErro("Selecione um indicador.")
-      return
-    }
+  const canNext = () => {
+    if (step === 1) return projetoId !== null
+    if (step === 2) return modulos.length > 0
+    return true
+  }
 
-    setErro(null)
-    onSave({ indicador, usuarios: selecionados })
+  const next = () => { if (canNext()) setStep(s => (s < 3 ? s + 1 as NovoProjetoStep : s)) }
+  const back = () => setStep(s => (s > 1 ? s - 1 as NovoProjetoStep : s))
+
+  const confirm = () => {
+    if (!projeto) return
+    onSave({
+      id: `${projeto.id}-${Date.now()}`,
+      nome: projeto.nome,
+      descricao: projeto.descricao,
+      cor: projeto.cor,
+      status: "andamento",
+      progresso: 0,
+      ciclo: "Ciclo 1 — Estruturação",
+      modulos,
+    })
     onOpenChange(false)
-    setSelecionados([])
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { setErro(null); onOpenChange(v) }}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Novo projeto</DialogTitle>
-          <DialogDescription>Crie um novo diagnóstico para esta empresa e vincule os respondentes.</DialogDescription>
+          <DialogDescription>Adicione um novo projeto a <strong>{empresaNome}</strong>.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {erro && <InlineError message={erro} />}
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-muted-foreground">Empresa</label>
-            <Input value={empresaNome} disabled className="h-8 text-xs bg-muted" />
+
+        {/* Stepper */}
+        <div className="flex items-center mb-4">
+          {NOVO_PROJETO_STEPS.map((s, i) => (
+            <div key={s.n} className="flex items-center flex-1">
+              <div className="flex flex-col items-center gap-1 shrink-0">
+                <div className={cn(
+                  "flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold border-2 transition-colors",
+                  step > s.n ? "bg-[#534AB7] border-[#534AB7] text-white"
+                  : step === s.n ? "border-[#534AB7] text-[#534AB7] bg-white"
+                  : "border-border text-muted-foreground bg-white"
+                )}>
+                  {step > s.n ? <Check size={12} /> : s.n}
+                </div>
+                <span className={cn("text-[10px] font-semibold whitespace-nowrap", step === s.n ? "text-[#534AB7]" : "text-muted-foreground")}>
+                  {s.label}
+                </span>
+              </div>
+              {i < NOVO_PROJETO_STEPS.length - 1 && (
+                <div className={cn("h-px flex-1 mx-2 mb-4", step > s.n ? "bg-[#534AB7]" : "bg-border")} />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Step 1 — Tipo de projeto */}
+        {step === 1 && (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground mb-3">Selecione o tipo de projeto a adicionar.</p>
+            {CATALOGO_PROJETOS.map(p => {
+              const sel = projetoId === p.id
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => selecionarProjeto(p.id)}
+                  className={cn(
+                    "w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left",
+                    sel ? "border-2" : "border hover:border-border/60"
+                  )}
+                  style={sel ? { borderColor: p.cor, backgroundColor: `${p.cor}08` } : {}}
+                >
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${p.cor}15` }}>
+                    <Briefcase size={16} style={{ color: p.cor }} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold">{p.nome}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">{p.descricao}</p>
+                  </div>
+                  <div className={cn(
+                    "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors",
+                    sel ? "text-white" : "border-border"
+                  )} style={sel ? { backgroundColor: p.cor, borderColor: p.cor } : {}}>
+                    {sel && <Check size={11} />}
+                  </div>
+                </button>
+              )
+            })}
           </div>
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-muted-foreground">Indicador</label>
-            <Select name="indicador" defaultValue="Maturidade de Governança">
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Maturidade de Governança">Maturidade de Governança</SelectItem>
-                <SelectItem value="Avaliação de Compliance">Avaliação de Compliance</SelectItem>
-                <SelectItem value="Maturidade ESG">Maturidade ESG</SelectItem>
-                <SelectItem value="Prontidão Sucessória">Prontidão Sucessória</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-muted-foreground">Vincular ou adicionar usuários</label>
-            <div className="space-y-1.5 max-h-44 overflow-y-auto rounded-md border border-border p-2">
-              {usuariosIniciais.map((u) => (
-                <label key={u.email} className="flex items-center gap-2 px-1.5 py-1 rounded-md hover:bg-muted cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selecionados.includes(u.nome)}
-                    onChange={() => toggle(u.nome)}
-                    className="accent-[#534AB7]"
-                  />
-                  <span className="text-xs text-foreground">{u.nome}</span>
-                  <Badge variant="gray" className="ml-auto text-[10px]">{u.cargo}</Badge>
-                </label>
-              ))}
+        )}
+
+        {/* Step 2 — Módulos */}
+        {step === 2 && projeto && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-1.5 h-4 rounded-full" style={{ backgroundColor: projeto.cor }} />
+              <p className="text-xs font-bold">{projeto.nome}</p>
+            </div>
+            <p className="text-xs text-muted-foreground">Selecione os módulos que farão parte deste projeto.</p>
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+              {projeto.modulos.map(m => {
+                const sel = modulos.includes(m)
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => toggleModulo(m)}
+                    className={cn(
+                      "w-full flex items-center gap-2 p-2.5 rounded-lg border text-left transition-all",
+                      sel ? "font-medium" : "border-border hover:border-border/60 text-muted-foreground"
+                    )}
+                    style={sel ? { backgroundColor: `${projeto.cor}10`, color: projeto.cor, borderColor: `${projeto.cor}30` } : {}}
+                  >
+                    <Layers size={11} className="shrink-0" />
+                    <span className="text-xs flex-1">{m}</span>
+                    {sel && <Check size={10} className="shrink-0" />}
+                  </button>
+                )
+              })}
             </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>
-            <Button type="submit" size="sm">Criar projeto</Button>
-          </DialogFooter>
-        </form>
+        )}
+
+        {/* Step 3 — Resumo */}
+        {step === 3 && projeto && (
+          <div className="space-y-4">
+            <div className="p-3 rounded-xl bg-muted/40 border border-border">
+              <p className="text-xs font-bold mb-0.5">{empresaNome}</p>
+              <p className="text-[11px] text-muted-foreground">Empresa</p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="w-1 h-4 rounded-full shrink-0" style={{ backgroundColor: projeto.cor }} />
+                <p className="text-xs font-semibold">{projeto.nome}</p>
+                <span className="text-[10px] text-muted-foreground ml-auto">{modulos.length} módulo{modulos.length !== 1 ? "s" : ""}</span>
+              </div>
+              <div className="flex flex-wrap gap-1 pl-3">
+                {modulos.map(m => (
+                  <span key={m} className="text-[10px] px-2 py-0.5 rounded-full border font-medium"
+                    style={{ backgroundColor: `${projeto.cor}10`, color: projeto.cor, borderColor: `${projeto.cor}25` }}>
+                    {m}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <DialogFooter className="mt-4 flex items-center justify-between w-full">
+          <Button type="button" variant="outline" size="sm" onClick={step === 1 ? () => onOpenChange(false) : back}>
+            {step === 1 ? "Cancelar" : <><ChevronLeft size={13} /> Voltar</>}
+          </Button>
+          {step < 3
+            ? <Button type="button" size="sm" disabled={!canNext()} onClick={next}>
+                Próximo <ChevronRight size={13} />
+              </Button>
+            : <Button type="button" size="sm" onClick={confirm}>
+                <Check size={13} /> Criar projeto
+              </Button>
+          }
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -1234,7 +1377,7 @@ const PROJETOS_GONEXT: ProjetoGonext[] = [
   },
 ]
 
-function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
+function ProjetosTab({ onNovoProjeto, extraProjetos = [] }: { onNovoProjeto?: () => void; extraProjetos?: ProjetoGonext[] }) {
   const { id: empresaId } = useParams<{ id: string }>()
   const searchParams = useSearchParams()
   const empresa = empresasData[empresaId] ?? empresasData["1"]
@@ -1242,16 +1385,17 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
   // Read card param directly — URL is cleaned by parent's onValueChange on manual tab switch
   const initialCardId = searchParams.get("card")
 
+  const todosProjetos = [...PROJETOS_GONEXT, ...extraProjetos]
+
   // If arriving from dashboard with a card deep-link, auto-select the active project
   // so the KanbanPlano renders immediately (without requiring a manual project click)
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialCardId ? (PROJETOS_GONEXT[0]?.id ?? null) : null
+    initialCardId ? (todosProjetos[0]?.id ?? null) : null
   )
-  const [view, setView] = useState<"dashboard" | "modulos" | "cronograma" | "atividades" | "indicadores">(
+  const [view, setView] = useState<"dashboard" | "modulos" | "indicadores">(
     (() => {
       const v = searchParams.get("view")
-      if (v === "atividades" || v === "dashboard" || v === "modulos" || v === "cronograma" || v === "indicadores") return v
-      if (v === "plano") return "atividades"
+      if (v === "dashboard" || v === "modulos" || v === "indicadores") return v
       return "dashboard"
     })()
   )
@@ -1278,7 +1422,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
         </div>
         <div className="grid grid-cols-2 gap-4">
           {CNH_PROJETOS.map(p => (
-            <button key={p.id} onClick={() => { setSelectedId(p.id); setView("atividades") }} className="text-left group w-full">
+            <button key={p.id} onClick={() => { setSelectedId(p.id); setView("dashboard") }} className="text-left group w-full">
               <Card className="p-5 hover:border-[#CECBF6] hover:shadow-md transition-all duration-150 cursor-pointer">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
@@ -1319,7 +1463,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
         {/* Breadcrumb — identical to Plantar */}
         <div className="px-5 py-3 border-b border-border bg-card flex items-center gap-2.5 shrink-0">
           <button
-            onClick={() => { setSelectedId(null); setView("atividades") }}
+            onClick={() => { setSelectedId(null); setView("dashboard") }}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             <ChevronLeft size={14} /> Projetos
@@ -1345,9 +1489,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
         {/* Sub-tabs — identical to Plantar */}
         <div className="flex items-center gap-1 px-5 py-2.5 border-b border-border bg-card shrink-0">
           {([
-            { id: "atividades",  label: "Atividades",   icon: LayoutGrid  },
             { id: "indicadores", label: "Indicadores",  icon: BarChart2   },
-            { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -1365,46 +1507,8 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
           ))}
         </div>
 
-        {/* Sub-tab content — same components as Plantar where possible */}
+        {/* Sub-tab content */}
         <div className="flex-1 overflow-y-auto">
-          {/* For CNH 2025 (concluded): Plano and Cronograma run inside a frozen
-              KanbanContext where every card/fase is marked as concluído */}
-          {view === "atividades" && selectedId === "2025" && (
-            <KanbanContext.Provider value={{
-              cards: buildKanbanCards().map(c => ({ ...c, status: "concluido" })),
-              setCards: () => {},
-              cols: KANBAN_COLS_INITIAL,
-              setCols: () => {},
-              cronogramaFases: fasesIniciais.map(f => ({
-                ...f,
-                atividades: f.atividades.map(a => ({ ...a, concluida: true })),
-              })),
-              setCronogramaFases: () => {},
-              reunioes: [],
-              setReunioes: () => {},
-            }}>
-              <KanbanPlano initialCardId={initialCardId} />
-            </KanbanContext.Provider>
-          )}
-          {view === "atividades" && selectedId === "2026" && <KanbanPlano initialCardId={initialCardId} />}
-          {view === "cronograma" && selectedId === "2025" && (
-            <KanbanContext.Provider value={{
-              cards: buildKanbanCards().map(c => ({ ...c, status: "concluido" })),
-              setCards: () => {},
-              cols: KANBAN_COLS_INITIAL,
-              setCols: () => {},
-              cronogramaFases: fasesIniciais.map(f => ({
-                ...f,
-                atividades: f.atividades.map(a => ({ ...a, concluida: true })),
-              })),
-              setCronogramaFases: () => {},
-              reunioes: [],
-              setReunioes: () => {},
-            }}>
-              <CronogramaTab />
-            </KanbanContext.Provider>
-          )}
-          {view === "cronograma"  && selectedId === "2026" && <CronogramaTab />}
           {view === "indicadores" && (
             selectedId === "2025" ? <CnhProjeto2025 /> : <CnhProjeto2026 />
           )}
@@ -1413,7 +1517,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
     )
   }
 
-  const projeto = PROJETOS_GONEXT.find(p => p.id === selectedId)
+  const projeto = todosProjetos.find(p => p.id === selectedId)
 
   // ── Indicador drilldown dentro da sub-aba ────────────────────
   if (selectedId && projeto && selectedIndicador) {
@@ -1462,8 +1566,6 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
           {([
             { id: "dashboard",   label: "Dashboard",    icon: LayoutDashboard },
             { id: "modulos",     label: "Módulos",      icon: Layers },
-            { id: "cronograma",  label: "Cronograma",   icon: CalendarDays },
-            { id: "atividades",  label: "Atividades",   icon: LayoutGrid },
             { id: "indicadores", label: "Indicadores",  icon: BarChart2 },
           ] as const).map(({ id, label, icon: Icon }) => (
             <button
@@ -1490,12 +1592,6 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
 
           {/* Módulos */}
           {view === "modulos" && <ModulosView projetoId={projeto.id} cor={projeto.cor} />}
-
-          {/* Atividades (antigo Plano) */}
-          {view === "atividades" && <KanbanPlano initialCardId={initialCardId} />}
-
-          {/* Cronograma */}
-          {view === "cronograma" && <CronogramaTab />}
 
           {/* Indicadores */}
           {view === "indicadores" && (
@@ -1596,7 +1692,7 @@ function ProjetosTab({ onNovoProjeto }: { onNovoProjeto?: () => void }) {
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        {PROJETOS_GONEXT.map(p => (
+        {todosProjetos.map(p => (
           <button key={p.id} onClick={() => { setSelectedId(p.id); setView("dashboard") }} className="text-left group w-full">
             <Card className="p-5 hover:shadow-md transition-all duration-150 cursor-pointer h-full flex flex-col"
               style={{ borderColor: "transparent" }}
@@ -1683,6 +1779,7 @@ export default function EmpresaDetailPage() {
   const activeTab: EmpresaTab = (urlTabRaw === "visao" ? "resumo" : urlTab) ?? manualTab ?? "resumo"
   const [adicionarUsuarioOpen, setAdicionarUsuarioOpen] = useState(false)
   const [novoProjetoOpen, setNovoProjetoOpen] = useState(false)
+  const [extraProjetos, setExtraProjetos] = useState<ProjetoGonext[]>([])
 
   // ── Estado compartilhado do Kanban (sincronizado com Gantt e Cronograma) ──
   const [kanbanCards, setKanbanCards] = useState<KanbanCard[]>(buildKanbanCards)
@@ -1696,11 +1793,9 @@ export default function EmpresaDetailPage() {
     toast({ title: "Usuário adicionado", description: `${data.nome} foi adicionado à empresa ${empresa.nome}.` })
   }
 
-  const handleNovoProjeto = (data: { indicador: string; usuarios: string[] }) => {
-    toast({
-      title: "Projeto criado",
-      description: `Novo diagnóstico "${data.indicador}" criado para ${empresa.nome}${data.usuarios.length > 0 ? ` com ${data.usuarios.length} usuário(s) vinculado(s)` : ""}.`,
-    })
+  const handleNovoProjeto = (data: ProjetoGonext) => {
+    setExtraProjetos(prev => [...prev, data])
+    toast({ title: "Projeto criado", description: `"${data.nome}" adicionado com ${data.modulos.length} módulo${data.modulos.length !== 1 ? "s" : ""}.` })
   }
 
   // Phase stats derivados do kanban, passados ao Gantt
@@ -1714,6 +1809,15 @@ export default function EmpresaDetailPage() {
   return (
     <KanbanContext.Provider value={{ cards: kanbanCards, setCards: setKanbanCards, cols: kanbanCols, setCols: setKanbanCols, cronogramaFases, setCronogramaFases, reunioes: kanbanReunioes, setReunioes: setKanbanReunioes }}>
     <>
+      {/* Breadcrumb */}
+      <div className="px-5 py-2 border-b border-border/60 bg-muted/20 flex items-center gap-1.5 shrink-0">
+        <Link href="/empresas" className="text-[11px] text-muted-foreground hover:text-foreground transition-colors font-medium">
+          Empresas
+        </Link>
+        <ChevronRight size={11} className="text-muted-foreground/50" />
+        <span className="text-[11px] font-semibold text-foreground truncate max-w-xs">{empresa.nome}</span>
+      </div>
+
       <div className="px-5 py-3.5 border-b border-border bg-card flex items-center gap-4 shrink-0">
         {/* Avatar */}
         <div className="w-10 h-10 rounded-xl bg-[#EEEDFE] flex items-center justify-center shrink-0">
@@ -1784,9 +1888,11 @@ export default function EmpresaDetailPage() {
           <TabsTrigger value="usuarios"><Users />Usuários</TabsTrigger>
         </TabsList>
         <TabsContent value="resumo"><VisaoGeral empresa={empresa} phaseStats={phaseStats} /></TabsContent>
-        <TabsContent value="projetos"><ProjetosTab onNovoProjeto={() => setNovoProjetoOpen(true)} /></TabsContent>
+        <TabsContent value="projetos"><ProjetosTab onNovoProjeto={() => setNovoProjetoOpen(true)} extraProjetos={extraProjetos} /></TabsContent>
         <TabsContent value="atividades"><KanbanPlano initialCardId={null} /></TabsContent>
-        <TabsContent value="cronograma"><CronogramaTab /></TabsContent>
+        <TabsContent value="cronograma">
+          <CronogramaTab projetos={[...PROJETOS_GONEXT, ...extraProjetos].map(p => ({ id: p.id, nome: p.nome, cor: p.cor }))} />
+        </TabsContent>
         <TabsContent value="reunioes"><ConsultorTab consultorNome={empresa.consultor} /></TabsContent>
         <TabsContent value="documentos"><EmpresaDocumentos /></TabsContent>
         <TabsContent value="usuarios"><UsuariosTab /></TabsContent>
