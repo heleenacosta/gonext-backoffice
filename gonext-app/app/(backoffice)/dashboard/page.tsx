@@ -12,6 +12,7 @@ import { AcompanhamentoProjetos } from "@/components/dashboard/acompanhamento-pr
 import { CronogramaGantt } from "@/components/cronograma-gantt"
 import { fasesIniciais, parseDataBR } from "@/lib/cronograma"
 import { empresasData } from "@/app/(backoffice)/empresas/[id]/_data"
+import { NovaEmpresaWizard } from "@/components/empresa/nova-empresa-wizard"
 
 const projetosAtraso = [
   { id: 1, empresa: "Plantar Agro",        indicador: "Diagnóstico de Governança", prazo: "05/06/2025", diasAtraso: 8  },
@@ -29,6 +30,7 @@ const EMPRESAS_OPCOES = Object.entries(empresasData).map(([id, e]) => ({ id, nom
 export default function DashboardPage() {
   const hoje = new Date()
   const [empresaId, setEmpresaId] = useState<string>("todas")
+  const [wizardOpen, setWizardOpen] = useState(false)
   const empresaNome = empresaId === "todas" ? "todas" : (empresasData[empresaId]?.nome ?? "todas")
 
   const fases = empresaId === "todas"
@@ -55,8 +57,8 @@ export default function DashboardPage() {
         notificacoes={BACKOFFICE_NOTIFICACOES}
         actions={
           <>
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/empresas"><Plus size={13} /> Nova Empresa</Link>
+            <Button variant="outline" size="sm" onClick={() => setWizardOpen(true)}>
+              <Plus size={13} /> Nova Empresa
             </Button>
             <Button size="sm" asChild>
               <Link href="/indicadores"><Plus size={13} /> Novo Indicador</Link>
@@ -204,6 +206,12 @@ export default function DashboardPage() {
 
         </div>
       </div>
+
+      <NovaEmpresaWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        onSave={() => setWizardOpen(false)}
+      />
     </>
   )
 }
